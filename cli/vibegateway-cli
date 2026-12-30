@@ -1,0 +1,420 @@
+#!/usr/bin/python3 -IB
+"""VibeGateway CLI for Linux."""
+import argparse
+import concurrent.futures
+import curses
+import fcntl
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import sqlite3
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "native/src"))
+import library as lib
+
+VERSION = "0.1.0"
+ORCA = lib.INDEX.parent / "orca"
+ADAPTER = ORCA / "vibegateway-orca"
+SOURCE = ROOT / "native/target/release/vibegateway-orca"
+OFFICIAL = Path(lib.CLI)
+if not OFFICIAL.is_file():
+    lib.CLI = shutil.which("codex") or "codex"
+
+
+def clean(value):
+    return "".join(c if c.isprintable() else " " for c in str(value))
+
+
+def profiles():
+    data = lib.registry()
+    return {key: (p.get("label") or key, home)
+            for p, (key, _, home) in zip(data["profiles"], lib.sources(data), strict=True)}
+
+
+def select(key):
+    entries = profiles()
+    if key not in entries:
+        raise ValueError("Perfil desconhecido. Consulte profiles.")
+    return entries[key]
+
+
+def codex(home, args, *, interactive=False):
+    env = dict(os.environ, CODEX_HOME=str(home))
+    for name in ("CODEX_API_KEY", "OPENAI_API_KEY", "CODEX_ACCESS_TOKEN",
+                 "CODEX_CLI_PATH", "CODEX_THREAD_ID"):
+        env.pop(name, None)
+    return subprocess.run([lib.CLI, *args], env=env, cwd=None if interactive else home).returncode
+
+
+def login(label, device):
+    label = lib.clean_label(label, lib.registry(), "")
+    root = lib.INDEX.parent / "profiles"
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    folder = Path(tempfile.mkdtemp(prefix="profile-", dir=root))
+    home = folder / "codex-home"
+    try:
+        home.mkdir(mode=0o700)
+        (home / "config.toml").write_text('cli_auth_credentials_store = "file"\n')
+        if codex(home, ["login"] + (["--device-auth"] if device else [])):
+            raise ValueError("Login cancelado ou recusado pelo Codex.")
+        try:
+            lib.register_profile(folder.name, home, signed_in=True, label=label)
+        except SystemExit as error:
+            raise ValueError("Conta já vinculada." if error.code == 4 else
+                             "O Codex não confirmou uma conta ChatGPT.") from None
+    except BaseException:
+        # Never delete the home if registration completed just before Ctrl+C.
+        if folder.name not in profiles():
+            shutil.rmtree(folder)
+        raise
+    print("Perfil conectado:", clean(label), "·", folder.name)
+
+
+# Keep live results for this terminal session without rewriting the Native index.
+readings = {}
+
+
+def accounts(live=False):
+    entries = profiles()
+    cached = json.loads(lib.INDEX.read_text())["accounts"] if lib.INDEX.exists() else []
+    rows = {r["id"]: r for r in cached}
+    if live:
+        with concurrent.futures.ThreadPoolExecutor(3) as pool:
+            rows = {r["id"]: r for r in pool.map(lib.account, [
+                (key, label, home) for key, (label, home) in entries.items()])}
+        readings.update(rows)
+    rows.update(readings)
+    result = []
+    for key, (label, _) in entries.items():
+        item = rows.get(key, {})
+        result.append(dict(id=key, label=label, connected=item.get("connected"),
+                           plan=item.get("plan"), at=item.get("at"), stale=item.get("stale", False),
+                           limits=[{k: w.get(k) for k in ("usedPercent", "windowDurationMins", "resetsAt")}
+                                   for w in item.get("limits") or []]))
+    return result
+
+
+def summary(row):
+    state = {True: row["plan"] or "conectado", False: "sem conexão", None: "sem leitura"}
+    return f'{row["label"]}  ·  {state[row["connected"]]}' + ("  ·  desatualizado" if row["stale"] else "")
+
+
+def bars(row):
+    lines = []
+    for w in row["limits"]:
+        if not isinstance(w["usedPercent"], (int, float)):
+            continue
+        left = max(0, min(100, 100 - w["usedPercent"]))
+        count = round(left / 5)
+        mins = w["windowDurationMins"]
+        window = {300: "5 horas", 10080: "Semana"}.get(mins, f"{mins} min" if mins else "Janela")
+        reset = time.strftime("  ↻ %d/%m %H:%M", time.localtime(w["resetsAt"])) if w["resetsAt"] else ""
+        lines.append(f'{window:8} {"█"*count}{"░"*(20-count)} {left:3.0f}% livre{reset}')
+    return lines or ["Sem leitura de cota"]
+
+
+def locked_files(folder, pattern):
+    for path in folder.glob(pattern):
+        if path.is_symlink() or not path.is_file():
+            continue
+        try:
+            with path.open("rb") as stream:
+                try:
+                    fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    yield stream
+        except OSError:
+            continue
+
+
+def orca_status():
+    agents = []
+    for stream in locked_files(lib.INDEX.parent / "active", "*.json"):
+        try:
+            for row in json.load(stream):
+                if row.get("client") == "Orca":
+                    agents.append({k: row.get(k) for k in ("account", "model", "session", "started", "retryAt")})
+        except (ValueError, AttributeError, TypeError):
+            continue
+    return dict(installed=os.access(ADAPTER, os.X_OK) and ADAPTER.is_file(),
+                command=str(ADAPTER), codex=OFFICIAL.is_file(),
+                reserved=sum(1 for _ in locked_files(ORCA / "leases", "*")), agents=agents)
+
+
+def install_orca():
+    if not SOURCE.is_file():
+        raise ValueError("Compile o adaptador com npm run build:orca.")
+    if not os.access(OFFICIAL, os.X_OK):
+        raise ValueError(f"O adaptador requer {OFFICIAL}.")
+    ORCA.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with tempfile.TemporaryDirectory(dir=ORCA) as folder:
+        tmp = Path(folder) / ADAPTER.name
+        shutil.copyfile(SOURCE, tmp)
+        tmp.chmod(0o700)
+        os.replace(tmp, ADAPTER)
+
+
+def orca_lines(status):
+    state = "instalado" if status["installed"] else "não instalado"
+    yield f'Adaptador {state}   ·   {status["reserved"]} reservas   ·   {len(status["agents"])} agentes'
+    if not status["codex"]:
+        yield f"Codex oficial ausente em {OFFICIAL}"
+    yield "Orca → Settings → Agents → Codex → Command"
+    yield status["command"]
+    yield "Escolha Chat e abra uma nova conversa."
+    for a in status["agents"]:
+        state = "aguardando cota" if a["retryAt"] else "em execução"
+        yield f'● {a["account"]}  ·  {a["model"] or "padrão"}  ·  {str(a["session"])[:8]}  ·  {state}'
+
+
+def menu(title, options, details=lambda i: [], initial=0, watch=False):
+    def draw(screen):
+        try:
+            curses.curs_set(0)
+        except curses.error:
+            pass
+        accent, focus = curses.A_BOLD, curses.A_REVERSE
+        if curses.has_colors() and "NO_COLOR" not in os.environ:
+            curses.use_default_colors()
+            curses.init_pair(1, curses.COLOR_CYAN, -1)
+            curses.init_pair(2, curses.COLOR_BLACK, curses.COLOR_CYAN)
+            accent |= curses.color_pair(1)
+            focus = curses.color_pair(2) | curses.A_BOLD
+        curses.set_escdelay(80)
+        screen.timeout(1500 if watch else -1)
+        index, offset = initial, 0
+        while True:
+            height, width = screen.getmaxyx()
+            screen.erase()
+
+            def line(y, text, style=0):
+                if 0 <= y < height and width > 4:
+                    try:
+                        screen.addnstr(y, 2, clean(text), width - 4, style)
+                    except curses.error:
+                        pass
+
+            line(0, f"◆ VibeGateway   /   {title}", accent)
+            line(1, "─" * min(84, width), curses.A_DIM)
+            visible = max(1, min(len(options), height - 9))
+            start = max(0, min(index - visible + 1, len(options) - visible))
+            for i in range(start, start + visible):
+                selected = i == index
+                line(2 + i - start, (" › " if selected else "   ") + options[i] + "  ",
+                     focus if selected else 0)
+            y = 3 + visible
+            content = list(details(index))
+            available = max(0, height - y - 2)
+            offset = min(offset, max(0, len(content) - available))
+            for j, text in enumerate(content[offset:offset + available]):
+                line(y + j, text, accent if "█" in text or j == 0 else 0)
+            if len(content) > available:
+                line(height - 2, "PgUp/PgDn  rolar detalhes", curses.A_DIM)
+            line(height - 1, "↑↓ escolher   Enter abrir   Esc voltar   q sair" +
+                 ("   ● ao vivo" if watch else ""), accent)
+            screen.refresh()
+            key = screen.getch()
+            if key in (ord("q"), ord("Q")):
+                raise SystemExit(0)
+            if key in (27, curses.KEY_LEFT):
+                return None
+            if key in (10, 13, curses.KEY_ENTER, curses.KEY_RIGHT):
+                return index
+            if key in (curses.KEY_DOWN, ord("j"), 9, curses.KEY_UP, ord("k")):
+                index = (index + (-1 if key in (curses.KEY_UP, ord("k")) else 1)) % len(options)
+                offset = 0
+            if key in (curses.KEY_NPAGE, curses.KEY_PPAGE):
+                offset = max(0, offset + (1 if key == curses.KEY_NPAGE else -1) * max(1, available))
+    return curses.wrapper(draw)
+
+
+def confirm(title, message):
+    return menu(title, ["Cancelar", "Confirmar"], lambda _: [message]) == 1
+
+
+def show_accounts(live=False):
+    if live:
+        print("Consultando o Codex…", flush=True)
+    rows = accounts(live)
+    if not rows:
+        print("Adicione uma conta para começar.")
+        return
+    index = 0
+    while True:
+        def detail(i):
+            row = rows[i]
+            stamp = time.strftime("%d/%m %H:%M", time.localtime(row["at"]/1000)) if row["at"] else "—"
+            return [f'{row["id"]}   ·   Leitura {stamp}', *bars(row)]
+        index = menu("Saldo atual" if live else "Perfis · última leitura",
+                     [summary(r) for r in rows], detail, index)
+        if index is None:
+            return
+        key = rows[index]["id"]
+        label, home = select(key)
+        action = menu(label, ["Abrir Codex aqui", "Consultar saldo", "Renomear",
+                              "Entrar novamente", "Encerrar login", "Voltar"], lambda _: detail(index))
+        if action == 0:
+            codex(home, [], interactive=True)
+        elif action == 1:
+            rows[index] = read_account(key)
+        elif action == 2:
+            name = input("Novo nome (Enter cancela): ").strip()
+            if name:
+                lib.rename_profile({"id": key, "label": name})
+                rows[index]["label"] = name
+        elif action == 3 and confirm(label, "Use a mesma conta para preservar o vínculo com o histórico."):
+            reconnect(key)
+            rows[index] = read_account(key)
+        elif action == 4 and confirm(label, "Isso encerra o login deste perfil também no Native."):
+            logout(key)
+            rows[index] = read_account(key)
+
+
+def read_account(key):
+    label, home = select(key)
+    print("Consultando o Codex…", flush=True)
+    row = lib.account((key, label, home))
+    readings[key] = row
+    row.update(label=label, stale=False)
+    row.setdefault("limits", [])
+    row.setdefault("at", None)
+    return row
+
+
+def reconnect(key):
+    _, home = select(key)
+    if codex(home, ["login", "--device-auth"]):
+        raise ValueError("Login não concluído.")
+
+
+def logout(key):
+    _, home = select(key)
+    if codex(home, ["logout"]):
+        raise ValueError("O Codex não concluiu o logout.")
+    readings[key] = dict(connected=False)
+
+
+def orca_menu():
+    while True:
+        action = menu("Orca", ["Monitorar agentes", "Instalar / atualizar adaptador", "Voltar"],
+                      lambda _: orca_lines(orca_status()), watch=True)
+        if action in (None, 2):
+            return
+        if action == 0:
+            menu("Orca · agentes", ["Voltar"], lambda _: orca_lines(orca_status()), watch=True)
+        elif confirm("Orca", "Instalar ou substituir o adaptador do usuário atual?"):
+            install_orca()
+            print(*orca_lines(orca_status()), sep="\n")
+            input("Enter para voltar ")
+
+
+def interactive():
+    index = 0
+    options = ["Perfis e cotas", "Adicionar conta", "Atualizar saldo ao vivo",
+               "Orca e agentes", "Sincronizar biblioteca", "Sair"]
+    hints = ["Abra um perfil para iniciar o Codex, renomear ou sair da conta.",
+             "Escolha navegador ou código de dispositivo.",
+             "Consulte os perfis sem enviar mensagens.",
+             "Instale o adaptador ou acompanhe os turnos em execução.",
+             "Reindexe projetos e conversas locais para o Native e o Orca.",
+             "Feche somente este painel."]
+    while True:
+        rows = accounts()
+        try:
+            def info(i):
+                status = orca_status()
+                yield f'{len(rows)} perfis   ·   Orca {"instalado" if status["installed"] else "pendente"}   ·   {len(status["agents"])} agentes'
+                yield hints[i]
+                if rows:
+                    yield ""
+                    yield "Última leitura disponível"
+                    for row in rows:
+                        yield summary(row)
+                        yield from bars(row)
+            index = menu(f"Terminal  v{VERSION}", options, info, index)
+            if index in (None, 5):
+                return
+            if index in (0, 2):
+                show_accounts(index == 2)
+            elif index == 1:
+                method = menu("Adicionar conta", ["Código de dispositivo", "Navegador", "Voltar"])
+                if method in (0, 1):
+                    label = input("Nome do perfil (Enter cancela): ").strip()
+                    if label:
+                        login(label, method == 0)
+                        input("Enter para voltar ")
+            elif index == 3:
+                orca_menu()
+            elif confirm("Sincronizar", "Atualizar o índice local e consultar as contas cadastradas?"):
+                lib.build()
+                readings.clear()
+                input("Enter para voltar ")
+        except (ValueError, OSError, RuntimeError, sqlite3.Error) as error:
+            print("Erro:", clean(error))
+            input("Enter para voltar ")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="vibegateway-cli", description="Sem argumentos, abre o painel interativo.")
+    parser.add_argument("--version", action="version", version=VERSION)
+    commands = parser.add_subparsers(dest="command")
+    for name, help_text in (("profiles", "Última leitura salva"), ("quotas", "Consultar saldo atual")):
+        commands.add_parser(name, help=help_text).add_argument("--json", action="store_true")
+    auth = commands.add_parser("login", help="Adicionar uma conta isolada")
+    auth.add_argument("label", help="Nome do novo perfil")
+    auth.add_argument("--device-auth", action="store_true", help="Usar código de dispositivo")
+    out = commands.add_parser("logout", help="Encerrar login de um perfil")
+    out.add_argument("id")
+    out.add_argument("--yes", action="store_true", required=True, help="Confirmar logout")
+    run = commands.add_parser("open", help="Abrir o Codex na pasta atual")
+    run.add_argument("id")
+    commands.add_parser("sync", help="Atualizar a biblioteca compartilhada")
+    orca = commands.add_parser("orca", help="Integração com Orca")
+    orca.add_argument("action", choices=["status", "install"], default="status", nargs="?")
+    orca.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    if not args.command:
+        if sys.stdin.isatty() and sys.stdout.isatty() and os.getenv("TERM", "dumb") != "dumb":
+            interactive()
+        else:
+            parser.print_help()
+    elif args.command in ("profiles", "quotas"):
+        rows = accounts(args.command == "quotas")
+        if args.json:
+            print(json.dumps(rows, ensure_ascii=False))
+        else:
+            for row in rows:
+                print(clean(row["id"]), "·", clean(summary(row)))
+                for bar in bars(row):
+                    print(" ", clean(bar))
+    elif args.command == "login":
+        login(args.label, args.device_auth)
+    elif args.command == "logout":
+        logout(args.id)
+    elif args.command == "open":
+        return codex(select(args.id)[1], [], interactive=True)
+    elif args.command == "sync":
+        lib.build()
+    elif args.command == "orca":
+        if args.action == "install":
+            install_orca()
+        status = orca_status()
+        if args.json:
+            print(json.dumps(status, ensure_ascii=False))
+        else:
+            print(*map(clean, orca_lines(status)), sep="\n")
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, RuntimeError, sqlite3.Error, curses.error, KeyError, TypeError) as error:
+        sys.exit("Erro: " + clean(error))
+    except (KeyboardInterrupt, EOFError):
+        sys.exit(130)

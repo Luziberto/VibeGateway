@@ -6,6 +6,10 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "cli": "./cli/vibegateway-cli",
+    "build:orca": "cargo build --release --locked --manifest-path native/Cargo.toml --bin vibegateway-orca",
+    "package:cli": "npm run build:orca && bash cli/package.sh",
+    "test:terminal": "python3 -IB tests/terminal.py",
     "build": "vue-tsc --noEmit && vite build",
     "start": "node --import tsx server/index.ts",
     "test": "node --import tsx --test tests/*.test.ts",
