@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "native/src"))
 import library as lib
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 ORCA = lib.INDEX.parent / "orca"
 ADAPTER = ORCA / "vibegateway-orca"
 SOURCE = ROOT / "native/target/release/vibegateway-orca"
@@ -361,9 +361,14 @@ def interactive():
 
 
 def main():
+    if sys.argv[1:2] == ["goals"]:
+        if not ADAPTER.is_file():
+            raise ValueError("Instale a integração do Orca primeiro.")
+        os.execv(ADAPTER,[str(ADAPTER),"--vg-goals",*sys.argv[2:]])
     parser = argparse.ArgumentParser(prog="vibegateway-cli", description="Sem argumentos, abre o painel interativo.")
     parser.add_argument("--version", action="version", version=VERSION)
     commands = parser.add_subparsers(dest="command")
+    commands.add_parser("goals", help="Objetivos contínuos com bots nativos do Orca")
     for name, help_text in (("profiles", "Última leitura salva"), ("quotas", "Consultar saldo atual")):
         commands.add_parser(name, help=help_text).add_argument("--json", action="store_true")
     auth = commands.add_parser("login", help="Adicionar uma conta isolada")

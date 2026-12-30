@@ -40,3 +40,33 @@ Execute a partir da raiz do projeto. Substitua `ID` pelo identificador retornado
 ```
 
 Sem `--device-auth`, o login usa o navegador. Sem terminal interativo, a execução sem argumentos imprime a ajuda. A saída JSON pode incluir nomes de perfis, IDs de sessão e caminhos locais. Revise antes de compartilhar.
+
+## Objetivos com bots nativos do Orca
+
+Instale o adaptador 0.46.0 ou posterior e abra chats novos no Orca. Em **Bots → New bot**, crie bots locais Codex para as responsabilidades desejadas ou use bots existentes. Selecione **GPT-6 Luna** com esforço **Medium** em cada bot para reproduzir o teste. Use bots dedicados ao projeto, pois o histórico do chat Home persiste. Confira os nomes com `vibegateway-cli goals bots`. O coordenador e o revisor precisam ser bots distintos. Os outros papéis são opcionais.
+
+Inicie na raiz de um projeto local já aberto no Orca. Substitua os nomes pelos do seu perfil e escolha um comando de aceite confiável. O parâmetro `--check` deve ficar por último.
+
+```bash
+vibegateway-cli goals start 'Implemente o cálculo de frete e cubra os casos limite' \
+  --bot 'coord=VG Coordenação' --bot 'research=VG Pesquisa' \
+  --bot 'architecture=VG Arquitetura' --bot 'development=VG Desenvolvimento' \
+  --bot 'qa=VG QA' --bot 'security=VG Segurança' --bot 'review=VG Revisão' \
+  --parallel 2 --rounds 3 --turns 30 --minutes 60 \
+  --check python3 -m unittest discover -v
+```
+
+O comando imprime o ID e inicia um controlador em segundo plano. Os bots são consultivos. Pesquisa e Arquitetura podem trabalhar juntas, assim como QA e Segurança. O bot de Desenvolvimento prepara o trabalho para um chat Codex independente, criado no workspace original. Esse worker edita a pasta atual e recebe as correções nas rodadas seguintes. O modelo e o esforço do worker são definidos por `--model` e `--effort`, com padrão `gpt-6-luna` e `medium`. As preferências individuais das contas continuam valendo.
+
+As contas são reservadas por turno. Participantes simultâneos usam identidades distintas. Quando não há vaga, o controlador aguarda e tenta novamente dentro do prazo. Use `--parallel 1` para execução sequencial. Não há vínculo permanente entre bot e conta. Se o adaptador estiver ausente, o Orca recebe apenas o identificador temporário da tarefa.
+
+- `vibegateway-cli goals list` lista objetivos locais.
+- `vibegateway-cli goals status ID` mostra etapa, memória, verificações e histórico.
+- `vibegateway-cli goals pause ID` impede novos envios após a etapa em andamento. Turnos enviados podem terminar.
+- `vibegateway-cli goals note ID 'Preserve o contrato público'` substitui a orientação para os próximos turnos.
+- `vibegateway-cli goals resume ID` retoma um objetivo pausado ou bloqueado. O prazo inclui as pausas.
+- `vibegateway-cli goals recover` recupera controladores interrompidos. Isso também ocorre quando o adaptador inicia um novo processo de chat. Um turno já iniciado sem resultado confirmado não é reenviado automaticamente. Confira a sessão no Orca em caso de bloqueio.
+
+O controlador exige código de saída zero e a primeira linha `APROVADO` do revisor. Se uma condição falhar, inicia outra rodada com os relatórios e os últimos resultados. Os limites de tempo, turnos e rodadas restringem novos envios. Eles não medem tokens ou valores financeiros. O teste tem limite de 120 segundos. Uma rodada completa usa nove turnos incluindo a síntese se aprovada.
+
+O comando de aceite é executado localmente com as permissões do usuário, fora do sandbox do agente. Use somente projetos e testes confiáveis, de preferência com critérios externos ao diretório editável. Não inclua segredos nos argumentos ou na saída. O objetivo, as orientações e trechos dos relatórios e dos testes são compartilhados com os participantes. O estado e os convites ficam em `$XDG_DATA_HOME/vibegateway-native/orca/goals` ou `~/.local/share/vibegateway-native/orca/goals` e podem conter dados privados.

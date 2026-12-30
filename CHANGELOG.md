@@ -55,6 +55,11 @@ Cada edição tem numeração própria. As notas do Native de 0.43.0 a 0.46.0 re
 - Cadastro de perfis, prioridade por projeto e integração com Codex Desktop pelo Bridge.
 - Servidores SSH, agentes ativos e recuperação de tarefas do Orca em espera por cota.
 
+## CLI 0.2.0
+
+- O comando [`goals`](cli/README.md#objetivos-com-bots-nativos-do-orca) permite iniciar, listar, pausar, orientar e retomar objetivos. Use `goals status ID` para conferir os resultados e o histórico.
+- Requer o adaptador do Orca do Native 0.46.0 ou posterior.
+
 ## CLI 0.1.0
 
 [Guia do terminal](cli/README.md)
