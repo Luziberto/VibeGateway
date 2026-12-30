@@ -1,0 +1,28 @@
+[workspace]
+
+[package]
+name = "vibegateway-native"
+version = "0.42.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.92"
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+ksni = {version="0.3.9", default-features=false, features=["async-io","blocking"]}
+gtk = "0.19"
+wry = {version="0.58",default-features=false,features=["os-webview"]}
+include_dir = "0.7"
+fs2 = "0.4"
+tokio = {version="1", features=["macros","rt","process","net","io-util","time","sync","signal"]}
+tokio-tungstenite = {version="0.28", default-features=false,features=["handshake"]}
+futures-util = {version="0.3",features=["sink"]}
+tempfile = "3"
+
+[profile.release]
+strip = true
+opt-level = 2
+
+[features]
+smoke = []

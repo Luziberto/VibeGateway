@@ -2,6 +2,10 @@
 
 Painel local para gerenciar contas do Codex, projetos, cotas e conversas. A interface usa Vue 3, TypeScript e Vite. O serviço Node.js fala JSON-RPC por stdio com um processo próprio do Codex App Server.
 
+## VibeGateway Native para Linux
+
+Consulte o [cadastro de perfis](native/README.md#cadastro-independente-de-perfis) para configurar as contas. A edição [Rust + KSNI + Wry](native/README.md) reutiliza o painel Vue, libera a janela ao fechar e pode suspender o Codex ocioso. Execute npm run native para compilar e abrir ou use AppRun na pasta extraída do pacote nativo.
+
 ## Desktop Electron
 
 Execute o AppImage em Linux x64 ou use o pacote Debian. Em **Conexão → Escolher pasta**, selecione um projeto confiável e clique em **Conectar Codex local**. O aplicativo começa desconectado. O chat requer o Codex CLI no PATH ou em ~/.local/bin e login do ChatGPT. O processo principal se comunica com a interface por IPC, sem iniciar o servidor HTTP. A interface usa isolamento de contexto, sandbox e uma ponte de comandos restrita.
