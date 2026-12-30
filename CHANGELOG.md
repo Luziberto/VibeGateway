@@ -1,83 +1,83 @@
-# Histórico por edição
+# Changelog by edition
 
-Cada edição tem numeração própria. As notas do Native de 0.43.0 a 0.46.0 registram as etapas incorporadas ao código da 0.47.0. Os binários de `release/` ficam fora do Git.
+Each edition has its own version number. The Native 0.43.0 through 0.46.0 notes describe milestones included in the 0.47.0 source snapshot. Build artifacts in `release/` stay out of Git.
 
 ## Native 0.47.0
 
-- O painel de [orquestração por pasta](native/README.md#orquestração-por-pasta--047) permite configurar a estratégia, visualizar a divisão do trabalho e acompanhar atividade, memória e histórico de equipes.
-- O Orca pode iniciar objetivos a partir de uma mensagem comum. O controlador organiza a fila por projeto, limita os ciclos e escolhe contas disponíveis a cada turno.
-- Para usar os novos comandos, atualize a integração no painel e abra novos chats depois de concluir os turnos atuais.
+- The [per-folder orchestration panel](native/README.md#per-folder-orchestration--047) lets you configure a strategy, preview task assignments, and inspect team activity, memory, and history.
+- A regular Orca message can start a continuing goal. The controller queues goals by project, limits cycles, and selects available accounts for each turn.
+- To use the new commands, finish active turns, update the integration in the dashboard, and open new chats.
 
 ## Native 0.46.0
 
-- Objetivos persistentes com bots do Orca e um agente de programação. O controlador reserva contas por turno, executa o comando de aceite e solicita revisão.
-- Os limites de rodadas, turnos e duração controlam novos envios. Objetivos interrompidos podem ser recuperados.
+- Persistent goals combine Orca bots with a coding agent. The controller reserves accounts per turn, runs the acceptance command, and requests a review.
+- Round, turn, and time limits restrict new submissions. Interrupted goals can be recovered.
 
 ## Native 0.45.2
 
-- O adaptador verifica a Run e os estados das tarefas antes da síntese. O coordenador recebe o resultado da conferência sem o identificador da Run e valida as entregas nos worktrees.
+- The adapter checks the Orca Run and task states before the final summary. The coordinator receives the results without the Run ID and verifies deliverables in the worktrees.
 
 ## Native 0.45.1
 
-- O líder de Qualidade pode criar e editar os testes que o pedido lhe atribui. Pedidos de revisão sem edição continuam restritos à análise.
+- The Quality lead can create and edit tests when the request assigns that work. Review-only requests still allow analysis only.
 
 ## Native 0.45.0
 
-- Squads automáticos com tarefas pai, dependências e estados na Run nativa do Orca. Os chats de especialistas, líderes e coordenador mantêm reservas individuais até a síntese.
-- O modo numérico continua com uma equipe. A seleção automática respeita o limite de agentes e a disponibilidade de contas distintas.
+- Automatic squads use parent tasks, dependencies, and statuses in a native Orca Run. Specialists, leads, and the coordinator keep separate account reservations through the final summary.
+- A numeric agent count still creates one team. Automatic selection respects the configured cap and the number of distinct accounts available.
 
 ## Native 0.44.2
 
-- Cadastro automático da skill multiagent ao instalar ou atualizar a integração do Orca.
-- Reconhecimento da seleção pelo menu de skills nos modos manual e automático.
+- Installing or updating the Orca integration from Native also registers the `multiagent` skill.
+- The adapter recognizes selection from the Skills menu in both manual and automatic modes.
 
 ## Native 0.44.1
 
-- Botões de provedores com largura ajustada ao texto e formulário responsivo em uma ou duas colunas.
+- Provider buttons fit their labels. The form switches between one and two columns as space permits.
 
 ## Native 0.44.0
 
-- Equipes de chats Codex no Orca por comando manual, seleção automática ou detecção opcional de pedidos de implementação.
-- Reserva de uma identidade por participante até o fim da revisão, com espera pela própria cota.
-- Configuração do limite de agentes, worktrees e revisão em Integrações → Orca IDE.
+- Start a team of Codex chats in Orca manually, let the adapter choose team size, or opt into automatic detection of implementation requests.
+- Each participant reserves a distinct identity through review and waits for that account’s quota to reset if needed.
+- Configure agent limits, worktrees, and review under **Integrations → Orca IDE**.
 
 ## Native 0.43.0
 
-- Provedores de IA opcionais para novas conversas locais no Orca e Codex Desktop, com catálogo incorporado e chaves no Secret Service.
-- Reservas por grupo de cota, limites locais e troca de conta antes do início da resposta.
-- Histórico externo isolado por conversa e identificação de conta e modelo no painel de agentes ativos.
+- New local Orca and Codex Desktop chats can use optional AI providers. Native bundles a provider catalog and stores keys in Secret Service.
+- Quota groups support reservations, local limits, and account switching before a response starts.
+- External chats keep separate histories. The active agents panel shows the account and model.
 
 ## Native 0.42.0
 
-[Manifesto Rust](native/Cargo.toml) · [Guia Linux](native/README.md)
+[Rust manifest](native/Cargo.toml) · [Linux guide](native/README.md)
 
-- Painel Linux com bandeja, janela separada e monitoramento de cotas.
-- Cadastro de perfis, prioridade por projeto e integração com Codex Desktop pelo Bridge.
-- Servidores SSH, agentes ativos e recuperação de tarefas do Orca em espera por cota.
+- Linux dashboard with a system tray service, a separate window, and quota monitoring.
+- Profile registration, per-project priorities, and Codex Desktop integration through the Bridge.
+- SSH servers, active agents, and recovery for Orca tasks waiting for quota.
 
 ## CLI 0.3.0
 
-- `goals configure` salva a estratégia da pasta atual. `goals preview` mostra se o pedido usará um chat individual, agentes em paralelo, equipes ou bots.
-- `goals dashboard` exibe a atividade do projeto. `goals offer` propõe um bot e `goals reset` remove a configuração sem apagar o histórico.
-- Os novos comandos exigem o adaptador do Native 0.47.0. Atualize com `vibegateway-cli orca install` a partir do pacote 0.3.0.
+- `goals configure` saves the current folder’s strategy. `goals preview` shows whether a request will use an individual chat, parallel workers, squads, or bots.
+- `goals dashboard` shows project activity. `goals offer` proposes a bot. `goals reset` removes the configuration and keeps the history.
+- The new commands require the Native 0.47.0 adapter. Run `vibegateway-cli orca install` from the 0.3.0 package to update it.
 
 ## CLI 0.2.0
 
-- O comando [`goals`](cli/README.md#objetivos-com-bots-nativos-do-orca) permite iniciar, listar, pausar, orientar e retomar objetivos. Use `goals status ID` para conferir os resultados e o histórico.
-- Requer o adaptador do Orca do Native 0.46.0 ou posterior.
+- Use [`goals`](cli/README.md#goals-with-native-orca-bots) to start, list, pause, guide, and resume goals. Run `goals status ID` to inspect results and history.
+- Requires the Orca adapter from Native 0.46.0 or later.
 
 ## CLI 0.1.0
 
-[Guia do terminal](cli/README.md)
+[Terminal guide](cli/README.md)
 
-- Menu interativo com perfis isolados, login por navegador ou dispositivo e barras de saldo.
-- Instalação do adaptador Orca, acompanhamento de reservas e agentes ativos.
-- Comandos diretos e saída JSON para consultas.
+- Interactive menu with isolated profiles, browser or device-code sign-in, and remaining quota bars.
+- Orca adapter installation, reservation tracking, and active agent monitoring.
+- Direct commands and JSON output for queries.
 
-## Web e Electron 0.1.0
+## Web and Electron 0.1.0
 
-[Manifesto npm](package.json) · [Guia Web e Electron](docs/web-desktop.md)
+[npm manifest](package.json) · [Web and Electron guide](docs/web-desktop.md)
 
-- Painel Vue com atividade por dia, uso por janela e busca de conversas.
-- Serviço Node.js com conexão local ao Codex App Server.
-- Acesso pelo navegador em loopback ou pelo Electron com IPC e bandeja.
+- Vue dashboard with daily activity, usage by quota window, and conversation search.
+- Node.js service with a local connection to Codex App Server.
+- Browser access over loopback and an Electron app with IPC and system tray support.

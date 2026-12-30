@@ -1,28 +1,28 @@
 [← VibeGateway](../README.md)
 
-# Web e Electron
+# Web and Electron
 
-![Atividade, uso e conversas com dados fictícios](../repo-assets/web.png)
+![Dashboard showing activity, usage, and sample conversations](../repo-assets/web.png)
 
-## Desktop Electron
+## Electron desktop
 
-Execute o AppImage em Linux x64 ou use o pacote Debian. Em **Conexão → Escolher pasta**, selecione um projeto confiável e clique em **Conectar Codex local**. O aplicativo começa desconectado. O chat requer o Codex CLI no PATH ou em ~/.local/bin e login do ChatGPT. O processo principal se comunica com a interface por IPC, sem iniciar o servidor HTTP. A interface usa isolamento de contexto, sandbox e uma ponte de comandos restrita.
+On Linux x64, run the AppImage or install the Debian package. Select **Connection → Choose folder**, pick a trusted project, and click **Connect local Codex**. The app starts disconnected. Chat requires the Codex CLI on your PATH or in `~/.local/bin` and a ChatGPT login. The main process communicates with the renderer over IPC without starting an HTTP server. The renderer uses context isolation, sandboxing, and a restricted command bridge.
 
-Em **Preferências**, escolha o tema, o limite de alerta, notificações e comportamento ao fechar. A inicialização com o sistema é opcional e fica disponível no aplicativo empacotado. Mantenha o AppImage em um caminho fixo ao ativá-la. O menu da bandeja mostra o consumo real, permite reabrir a janela e encerrar o aplicativo. No Linux a detecção usa gdbus e StatusNotifierWatcher. Sem bandeja compatível o fechamento encerra o app.
+In **Preferences**, choose the theme, alert threshold, notifications, and what happens when you close the window. Packaged builds support optional startup at login. Keep the AppImage at a fixed path if you enable it. The tray menu shows usage and lets you reopen the window or quit. Linux uses `gdbus` and StatusNotifierWatcher to detect the tray. Without a compatible tray, closing the window quits the app.
 
-Para economizar memória ao fechar, o aplicativo libera a janela e recria o painel ao reabrir. O serviço continua acompanhando a conta conectada. A janela permanece oculta em vez de ser liberada quando há um rascunho, um envio ou um carregamento. Para liberar toda a memória do aplicativo, use **Sair do VibeGateway** na bandeja ou desative **Continuar em segundo plano**. Ao sair, aguarde o término das tarefas.
+To save memory, the app releases the window when closed and recreates it when reopened. The service keeps monitoring the connected account. If a draft, submission, or load is in progress, the app hides the window instead. To release all app memory, choose **Quit VibeGateway** in the tray or disable **Keep running in the background**. Allow active tasks to finish before exiting.
 
-### Desenvolvimento do desktop
+### Desktop development
 
-Na raiz do repositório, instale com npm ci e execute npm run desktop. Use npm run package para empacotar no sistema atual. No Linux, o empacotador Debian pode precisar do pacote libxcrypt-compat para o Ruby do FPM. Os destinos configurados são AppImage e deb no Linux, NSIS no Windows e DMG no macOS. Somente os pacotes de Linux x64 foram gerados localmente.
+Run `npm ci` from the repository root, then `npm run desktop`. Use `npm run package` to package for the current platform. On Linux, FPM’s Ruby runtime may require `libxcrypt-compat` to build Debian packages. The configured targets are AppImage and deb on Linux, NSIS on Windows, and DMG on macOS. Only the Linux x64 packages have been built locally.
 
-Após npm run build:desktop, execute npm run test:desktop para validar a janela com perfil temporário. VIBE_CHECK_LOCAL=1 também consulta a conta real sem enviar mensagens. npm run test:memory mede PSS em Linux via /proc, somando os processos do aplicativo desconectado após três segundos em cada estado. As medições variam conforme o ambiente.
+After `npm run build:desktop`, run `npm run test:desktop` to check the window with a temporary profile. Adding `VIBE_CHECK_LOCAL=1` also queries the real account without sending messages. On Linux, `npm run test:memory` measures proportional set size (PSS) through `/proc`. It sums the disconnected app’s processes after three seconds in each state. Results depend on the environment.
 
-## Servidor web independente
+## Standalone web server
 
-Requer Node.js 22.13+ e npm. Para usar dados reais, instale a CLI oficial do Codex e entre com o ChatGPT. A versão testada foi a 0.174.0.
+Use Node.js 22.13 or later and npm. For real account data, install the official Codex CLI and sign in with ChatGPT. The tested CLI version was 0.174.0.
 
-Na raiz do repositório, execute
+Run the following from the repository root.
 
 ```sh
 npm ci
@@ -30,32 +30,32 @@ npm run build
 npm start
 ```
 
-Abra [o painel local](http://127.0.0.1:4173). O painel começa vazio até a conexão. Selecione **Conexão → Conectar Codex local** para usar o login da CLI. A conexão consulta os dados da conta. O envio de mensagens reais pode consumir cota.
+Open the [local dashboard](http://127.0.0.1:4173). It stays empty until you select **Connection → Connect local Codex** to use the CLI login. Connecting queries account data. Sending messages can consume quota.
 
-Por padrão o projeto é a pasta atual. Para escolher outro projeto, use um caminho absoluto antes de iniciar.
+The server uses the current directory by default. Set an absolute project path before starting to select another folder.
 
 ```sh
-VIBE_PROJECT=/caminho/do/projeto PORT=4173 npm start
+VIBE_PROJECT=/path/to/project PORT=4173 npm start
 ```
 
-O processo herda o CODEX_HOME do terminal. Confira o perfil com `codex login status`. Para trocar de perfil, finalize as tarefas e encerre o serviço com Ctrl+C antes de iniciar com o novo ambiente. Desconectar encerra o processo local do chat.
+The process inherits `CODEX_HOME` from the shell. Check the profile with `codex login status`. To switch profiles, finish active tasks, press **Ctrl+C**, and restart with the new environment. Disconnecting stops the local chat process.
 
-## Conversas e uso na Web e no Electron
+## Conversations and usage
 
-- **Visão geral** conta sessões criadas por dia no horário local, nas 100 sessões mais recentes do projeto. As barras indicam consumo, não saldo. O painel atualiza a lista a cada 30 segundos quando visível e consulta limites com cache de um minuto.
-- **Conversas** permite pesquisar com Ctrl+K ou Cmd+K, filtrar por estado e abrir chats. O histórico contém mensagens de texto e avisos, com 20 turnos por página. Não inclui o registro completo de ferramentas.
-- **Nova conversa** abre o compositor quando o Codex local está conectado. O histórico continua no armazenamento oficial. Retomar um chat usa o mesmo identificador. Enter envia e Shift+Enter quebra a linha. A interface consulta as respostas parciais a cada segundo. Use o botão quadrado para solicitar a interrupção de um turno do gateway.
-- **Preferências** guarda a densidade da lista e o alerta de uso no navegador. Ao atingir a cota, aguarde a renovação e confira o resultado anterior antes de continuar. Mensagens não são reenviadas automaticamente, inclusive em caso de timeout.
+- **Overview** counts sessions by local creation date across the project’s 100 most recent sessions. Bars show usage. While visible, the dashboard refreshes the list every 30 seconds and caches limits for one minute.
+- **Conversations** supports **Ctrl+K** or **Cmd+K** search, status filters, and opening chats. History shows text messages and notices in pages of 20 turns. It omits the full tool log.
+- **New conversation** opens the composer when local Codex is connected. Codex stores the history and keeps the same ID when you resume. **Enter** sends and **Shift+Enter** adds a line break. The dashboard polls partial responses every second. The square button requests cancellation of a Gateway turn.
+- **Preferences** stores list density and the usage alert in the browser. If you hit a limit, wait for the reset and check the previous result before continuing. Web and Electron do not automatically resend messages, even after a timeout.
 
-## Escopo e segurança do servidor web
+## Web server security and scope
 
-Use somente em uma máquina pessoal confiável. O serviço escuta exclusivamente em 127.0.0.1 e valida Host, origem e cabeçalhos do navegador. Não há autenticação de usuários do sistema operacional. Outros processos locais podem acessar a API. Não publique a porta nem use proxy ou túnel para expô-la.
+Use a trusted personal machine. The service listens only on `127.0.0.1` and checks the Host, origin, and browser headers. Other local processes can access the API because the service does not authenticate operating system users. Never expose the port through a proxy or tunnel.
 
-O painel não lê auth.json nem grava uma segunda cópia do histórico. O app-server gerencia a autenticação e a persistência. O gateway pede sandbox de leitura, sem rede para comandos e sem aprovações interativas. Isso não impede leituras fora do diretório do projeto nem substitui a revisão de extensões, MCP e permissões do perfil. Use apenas projetos e configurações confiáveis. O próprio Codex pode usar rede para consultar a conta e o modelo.
+The dashboard leaves `auth.json` and history storage to Codex App Server. The Gateway requests a read-only sandbox, no network for commands, and no interactive approvals. Files outside the project may still be readable. Review extensions, MCP servers, and profile permissions. Codex itself may use the network to query the account and model.
 
-O filtro de projeto e de conta limita a listagem. Evite controlar a mesma sessão simultaneamente em vários clientes. O serviço não implementa rotação de contas, transferência de chats entre identidades, acesso remoto ou um servidor substituto para o Desktop.
+Project and account filters limit the list. Avoid controlling one conversation from several clients at once. The web server does not rotate accounts, move chats between identities, provide remote access, or replace the Desktop server.
 
-## Verificar
+## Verification
 
 ```sh
 npm test
@@ -64,4 +64,4 @@ npx playwright install chromium
 npm run test:ui
 ```
 
-O teste da CLI usa um diretório temporário e um servidor local de respostas simuladas. Os testes de interface exigem o painel ativo na porta 4173 e aceitam CHROMIUM=/caminho/do/chromium. O teste de falha de envio intercepta a API no navegador. Nenhum teste requer enviar mensagens pela conta real.
+The CLI test uses a temporary directory and a local simulated response server. Start the dashboard on port 4173 before running the UI tests. Set `CHROMIUM=/path/to/chromium` to choose a browser. The failed-send test intercepts the API in the browser. These checks do not require sending messages from a real account.

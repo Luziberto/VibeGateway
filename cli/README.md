@@ -1,35 +1,35 @@
-# VibeGateway CLI · Linux
+# VibeGateway CLI for Linux
 
-Abra o terminal na pasta do projeto e execute `./cli/vibegateway-cli` ou `npm run cli`. No pacote extraído, execute `./vibegateway-cli`. Mantenha a pasta completa. Para abrir de qualquer projeto, crie um link simbólico para o executável no seu PATH.
+From the repository root, run `./cli/vibegateway-cli` or `npm run cli`. From the extracted package, run `./vibegateway-cli`. Keep the entire directory together. To run the CLI from any project, create a symbolic link to the executable in a directory on your PATH.
 
-A CLI usa Python 3.11+ com curses e o Codex oficial. Prefere `/usr/lib/chatgpt/resources/codex` e procura `codex` no PATH quando esse arquivo está ausente. O adaptador do Orca exige o caminho oficial e Python 3.14, como a edição Native. O pacote inclui o adaptador e dispensa Node.js, Rust e o painel gráfico para uso no terminal.
+The CLI uses Python 3.11 or later with curses and the official Codex executable. It prefers `/usr/lib/chatgpt/resources/codex` and falls back to `codex` on your PATH. The Orca adapter requires the official path and Python 3.14, as in Native. The packaged CLI includes the adapter and runs without Node.js, Rust, or the graphical dashboard.
 
-## Navegação
+## Navigation
 
-Use **↑/↓** ou **j/k** para escolher, **Enter** para abrir, **Esc** para voltar e **q** para sair. **PgUp/PgDn** rolam detalhes. Defina `NO_COLOR=1` para desativar cores.
+Use **↑/↓** or **j/k** to select, **Enter** to open, **Esc** to go back, and **q** to quit. **PgUp/PgDn** scroll through details. Set `NO_COLOR=1` to disable colors. The terminal menus currently use Portuguese.
 
-1. Escolha **Adicionar conta** e dê um nome único ao perfil. Pelo navegador, siga as instruções do Codex. Por código de dispositivo, abra a página indicada pelo cliente oficial. Nunca compartilhe o código.
-2. Em **Perfis e cotas**, escolha uma conta e abra o Codex no diretório atual. A seleção vale para o processo iniciado. Ao sair do Codex, você retorna ao menu.
-3. **Atualizar saldo ao vivo** consulta as contas sem enviar mensagens. As barras mostram saldo livre. A renovação aparece no horário local. Uma leitura indisponível não equivale a saldo zero.
-4. **Sincronizar biblioteca** reconstrói o índice compartilhado de perfis, projetos e conversas. Use após mudanças de login para atualizar a leitura persistida. O menu mantém consultas recentes durante a sessão.
+1. Select **Adicionar conta** (Add account) and give the profile a unique name. For browser sign-in, follow the Codex instructions. For device sign-in, open the page shown by the official client. Never share the code.
+2. Under **Perfis e cotas** (Profiles and quotas), choose an account and launch Codex in the current directory. Your selection applies to that process. Exiting Codex returns you to the menu.
+3. **Atualizar saldo ao vivo** (Refresh quotas) queries accounts without sending messages. Bars show remaining quota and reset times use local time. A missing reading does not mean zero quota.
+4. **Sincronizar biblioteca** (Sync library) rebuilds the shared index of profiles, projects, and conversations. Use it after login changes to update saved readings. The menu keeps recent queries for the current session.
 
-O perfil inicial `chatgpt-default` aponta para `~/.codex` quando não existe cadastro. Contas novas usam diretórios privados em `$XDG_DATA_HOME/vibegateway-native/profiles` (por padrão, `~/.local/share/vibegateway-native/profiles`). A autenticação fica a cargo do Codex. O cadastro é compartilhado com o Native. **Encerrar login** também afeta outros clientes desse perfil. Termine as tarefas antes de sair. Ao entrar novamente, use a mesma conta.
+Without a registry, `chatgpt-default` points to `~/.codex`. New accounts use private directories under `$XDG_DATA_HOME/vibegateway-native/profiles` (default `~/.local/share/vibegateway-native/profiles`). Codex handles authentication. Native shares the registry. **Encerrar login** (Sign out) also affects other clients using that profile. Finish active tasks first. Use the same account when signing back in.
 
 ## Orca
 
-1. No repositório, execute `npm run build:orca` para compilar o adaptador com Cargo. O pacote extraído já o inclui.
-2. Em **Orca e agentes**, selecione **Instalar / atualizar adaptador** e confirme. A instalação substitui somente a cópia do adaptador do usuário.
-3. Guarde o comando anterior de **Settings → Agents → Codex → Command** no Orca. Cole o caminho absoluto informado pela CLI. Escolha **Chat** e abra uma conversa nova com um perfil importado.
-4. Volte ao monitor para ver reservas, modelo, sessão curta e estado dos turnos. A tela atualiza a cada 1,5 segundo. Uma reserva pode corresponder a uma consulta de saldo. O estado “instalado” confirma a presença do arquivo. Para validar a configuração no Orca, acompanhe um turno ativo.
+1. From the repository, run `npm run build:orca` to compile the adapter with Cargo. The extracted package already includes it.
+2. Open **Orca e agentes** (Orca and agents), choose **Instalar / atualizar adaptador** (Install or update adapter), and confirm. This replaces only the current user’s copy.
+3. In Orca, save the previous value of **Settings → Agents → Codex → Command**. Paste the absolute path shown by the CLI. Select **Chat** and start a new conversation with an imported profile.
+4. Return to the monitor to see reservations, models, short session IDs, and turn status. The display updates every 1.5 seconds. A reservation may be a quota check. The installed status confirms the file exists. Watch an active turn to verify Orca is using it.
 
-A CLI não altera o comando global do Codex. Para desfazer a integração, termine as tarefas e restaure o comando anterior no Orca. O monitor do terminal exibe os agentes locais. A recuperação em segundo plano após reiniciar o Orca pode depender da bandeja do Native.
+The CLI leaves the global Codex command unchanged. To disconnect, finish active tasks and restore the previous Orca command. The terminal monitor shows local agents. Background recovery after an Orca restart may require the Native tray service.
 
-## Comandos diretos
+## Direct commands
 
-Execute a partir da raiz do projeto. Substitua `ID` pelo identificador retornado por `profiles`.
+Run these examples from the repository root. Replace `ID` with the identifier returned by `profiles`.
 
 ```sh
-./cli/vibegateway-cli login "Trabalho" --device-auth
+./cli/vibegateway-cli login "Work" --device-auth
 ./cli/vibegateway-cli profiles --json
 ./cli/vibegateway-cli quotas --json
 ./cli/vibegateway-cli open ID
@@ -39,51 +39,59 @@ Execute a partir da raiz do projeto. Substitua `ID` pelo identificador retornado
 ./cli/vibegateway-cli logout ID --yes
 ```
 
-Sem `--device-auth`, o login usa o navegador. Sem terminal interativo, a execução sem argumentos imprime a ajuda. A saída JSON pode incluir nomes de perfis, IDs de sessão e caminhos locais. Revise antes de compartilhar.
+Omit `--device-auth` to sign in through the browser. Without an interactive terminal, running the CLI with no arguments prints help. JSON output may contain profile names, session IDs, and local paths. Review it before sharing.
 
-## Objetivos com bots nativos do Orca
+## Goals with native Orca bots
 
-Instale o adaptador 0.46.0 ou posterior e abra chats novos no Orca. Em **Bots → New bot**, crie bots locais Codex para as responsabilidades desejadas ou use bots existentes. Selecione **GPT-6 Luna** com esforço **Medium** em cada bot para reproduzir o teste. Use bots dedicados ao projeto, pois o histórico do chat Home persiste. Confira os nomes com `vibegateway-cli goals bots`. O coordenador e o revisor precisam ser bots distintos. Os outros papéis são opcionais.
+Install adapter 0.46.0 or later and open new Orca chats. Under **Bots → New bot**, create local Codex bots for the roles you need or reuse existing bots. To reproduce the test setup, choose **GPT-6 Luna** with **Medium** effort for each bot. Home chat history persists, so use dedicated bots for projects that need separate histories. Check names with `vibegateway-cli goals bots`. The coordinator and reviewer must be different bots. Other roles are optional.
 
-Inicie na raiz de um projeto local já aberto no Orca. Substitua os nomes pelos do seu perfil e escolha um comando de aceite confiável. O parâmetro `--check` deve ficar por último.
+Start in the root of a local project already open in Orca. Replace the example bot names with yours and choose a trusted acceptance command. Put `--check` last.
 
 ```bash
-vibegateway-cli goals start 'Implemente o cálculo de frete e cubra os casos limite' \
-  --bot 'coord=VG Coordenação' --bot 'research=VG Pesquisa' \
-  --bot 'architecture=VG Arquitetura' --bot 'development=VG Desenvolvimento' \
-  --bot 'qa=VG QA' --bot 'security=VG Segurança' --bot 'review=VG Revisão' \
+vibegateway-cli goals start 'Implement shipping costs and test edge cases' \
+  --bot 'coord=VG Coordination' --bot 'research=VG Research' \
+  --bot 'architecture=VG Architecture' --bot 'development=VG Development' \
+  --bot 'qa=VG QA' --bot 'security=VG Security' --bot 'review=VG Review' \
   --parallel 2 --rounds 3 --turns 30 --minutes 60 \
   --check python3 -m unittest discover -v
 ```
 
-O comando imprime o ID e inicia um controlador em segundo plano. Os bots são consultivos. Pesquisa e Arquitetura podem trabalhar juntas, assim como QA e Segurança. O bot de Desenvolvimento prepara o trabalho para um chat Codex independente, criado no workspace original. Esse worker edita a pasta atual e recebe as correções nas rodadas seguintes. O modelo e o esforço do worker são definidos por `--model` e `--effort`, com padrão `gpt-6-luna` e `medium`. As preferências individuais das contas continuam valendo.
+The command prints the goal ID and starts a background controller. Bots advise the worker. Research and Architecture can run together, as can QA and Security. Development prepares instructions for an independent Codex chat in the original workspace. That worker edits the current folder and receives corrections in subsequent rounds. The worker defaults to `--model gpt-6-luna` and `--effort medium`. Per-account preferences still apply.
 
-As contas são reservadas por turno. Participantes simultâneos usam identidades distintas. Quando não há vaga, o controlador aguarda e tenta novamente dentro do prazo. Use `--parallel 1` para execução sequencial. Não há vínculo permanente entre bot e conta. Se o adaptador estiver ausente, o Orca recebe apenas o identificador temporário da tarefa.
+The controller reserves accounts per turn. Concurrent participants use separate identities. When no account is free, it waits and retries until the deadline. Use `--parallel 1` to run sequentially. Bots have no permanent account assignment. Without the adapter, Orca receives only a temporary task identifier.
 
-- `vibegateway-cli goals list` lista objetivos locais.
-- `vibegateway-cli goals status ID` mostra etapa, memória, verificações e histórico.
-- `vibegateway-cli goals pause ID` impede novos envios após a etapa em andamento. Turnos enviados podem terminar.
-- `vibegateway-cli goals note ID 'Preserve o contrato público'` substitui a orientação para os próximos turnos.
-- `vibegateway-cli goals resume ID` retoma um objetivo pausado ou bloqueado. O prazo inclui as pausas.
-- `vibegateway-cli goals recover` recupera controladores interrompidos. Isso também ocorre quando o adaptador inicia um novo processo de chat. Um turno já iniciado sem resultado confirmado não é reenviado automaticamente. Confira a sessão no Orca em caso de bloqueio.
+| Command | Effect |
+| --- | --- |
+| `vibegateway-cli goals list` | List local goals. |
+| `vibegateway-cli goals status ID` | Inspect the current stage, memory, checks, and history. |
+| `vibegateway-cli goals pause ID` | Stop new submissions after the current stage. Submitted turns may finish. |
+| `vibegateway-cli goals note ID 'Preserve the public API'` | Replace guidance for upcoming turns. |
+| `vibegateway-cli goals resume ID` | Resume a paused or blocked goal. The deadline includes pauses. |
+| `vibegateway-cli goals recover` | Recover interrupted controllers. New adapter chat processes also trigger recovery. |
 
-O controlador exige código de saída zero e a primeira linha `APROVADO` do revisor. Se uma condição falhar, inicia outra rodada com os relatórios e os últimos resultados. Os limites de tempo, turnos e rodadas restringem novos envios. Eles não medem tokens ou valores financeiros. O teste tem limite de 120 segundos. Uma rodada completa usa nove turnos incluindo a síntese se aprovada.
+The controller does not automatically resend a turn whose outcome is unknown. Check the Orca session if a goal is blocked.
 
-O comando de aceite é executado localmente com as permissões do usuário, fora do sandbox do agente. Use somente projetos e testes confiáveis, de preferência com critérios externos ao diretório editável. Não inclua segredos nos argumentos ou na saída. O objetivo, as orientações e trechos dos relatórios e dos testes são compartilhados com os participantes. O estado e os convites ficam em `$XDG_DATA_HOME/vibegateway-native/orca/goals` ou `~/.local/share/vibegateway-native/orca/goals` e podem conter dados privados.
+Approval requires a zero exit code and the exact word `APROVADO` (“approved”) on the reviewer’s first line. Otherwise, the controller starts another round with reports and recent results. Time, turn, and round limits restrict new submissions. They do not measure tokens or spending. The check times out after 120 seconds. A full approved round uses nine turns including the final summary.
 
-### Orquestração por projeto · Native 0.47 e CLI 0.3
+**Security:** The acceptance command runs locally with your permissions, outside the agent sandbox. Use trusted projects and tests, preferably with criteria outside the editable directory. Keep secrets out of arguments and output. Participants share the goal, guidance, and excerpts from reports and tests. State and invitations under `$XDG_DATA_HOME/vibegateway-native/orca/goals` (default `~/.local/share/vibegateway-native/orca/goals`) may contain private data.
 
-Abra **Integrações → Orca IDE → Orquestração** e escolha a pasta local. Configure os testes como uma lista de argumentos, por exemplo `["python3","-m","unittest","discover"]`. A configuração fica fora do repositório e vale para a pasta exata e o perfil local do Orca. A CLI usa a pasta atual.
+### Project orchestration · Native 0.47 and CLI 0.3
+
+Open **Integrations → Orca IDE → Orchestration** and select a local folder. Enter tests as an argument list such as `["python3","-m","unittest","discover"]`. Settings live outside the repository and apply to the exact folder and local Orca profile. The CLI uses the current folder.
 
 ```bash
 vibegateway-cli goals configure --strategy auto --turns 30 --minutes 60 --check python3 -m unittest discover
-vibegateway-cli goals preview 'Implemente a API, interface e testes'
-vibegateway-cli goals preview 'Monitore continuamente as falhas dos testes'
+vibegateway-cli goals preview 'Implement the API, interface, and tests'
+vibegateway-cli goals preview 'Objetivo contínuo: monitor test failures'
 vibegateway-cli goals dashboard
 ```
 
-Em um chat Codex local do Orca, escreva o pedido diretamente. A prévia usa as mesmas regras de texto do chat. `auto` mantém perguntas e mudanças pequenas no chat, usa workers para frentes independentes, sugere squads para três ou mais áreas e seleciona bots para pedidos como “Objetivo contínuo” ou “Implemente continuamente até passar nos testes”. A prévia informa a intenção antes de consultar as contas. As estratégias `individual`, `workers`, `squads` e `bots` ajustam o modo dos pedidos de trabalho. `/multiagent 2 tarefa` mantém a seleção manual. Uma equipe automática pode diminuir ou executar no próprio chat. Um número manual ou um pedido explícito de squads exige o mínimo solicitado.
+Type a request in a local Orca Codex chat. Preview applies the same text rules before checking account availability. With `auto`, questions and small changes stay in one chat, independent tasks can use workers, and three or more areas can trigger squads. Automatic continuing-goal detection recognizes Portuguese phrases such as `Objetivo contínuo` (“continuing goal”). Use `goals start` to launch an English goal directly.
 
-Os bots Codex ativos reconhecidos pelo nome são VG Coordenação, VG Revisão, VG Pesquisa, VG Arquitetura, VG Desenvolvimento, VG QA e VG Segurança. São obrigatórios os dois primeiros. Para usar nomes próprios, configure o conjunto com `--bot coord=Nome --bot review=Outro` antes de `--check`. Para propor um bot ausente, peça em um chat de bot local que execute `vibegateway-cli goals offer research`, aceite o cartão no Orca e abra o Home. Use bots dedicados quando os projetos precisarem de históricos separados.
+Choose `individual`, `workers`, `squads`, or `bots` to set the strategy for work requests. Use `/multiagent 2 task` for manual selection. Automatic teams may shrink or fall back to the current chat. An explicit count or squad request requires the requested minimum.
 
-`goals start` e **Iniciar com bots** iniciam diretamente um objetivo com bots. O último resumo aprovado da pasta entra na memória do próximo objetivo. Dois objetivos da mesma pasta aguardam sua vez. `--cycles 2 --interval 15` repete uma entrega aprovada depois de 15 minutos. O padrão é um ciclo. Cada ciclo tem seu limite de rodadas. O prazo e os turnos são compartilhados por todos os ciclos. `goals reset` remove a estratégia salva da pasta e preserva o histórico e as execuções já iniciadas. Acompanhe o resultado pelo ID do objetivo. Um recibo de registro indica apenas que o supervisor foi iniciado.
+The default bot names are literal identifiers. They are `VG Coordenação`, `VG Revisão`, `VG Pesquisa`, `VG Arquitetura`, `VG Desenvolvimento`, `VG QA`, and `VG Segurança`. The first two are required. To use custom names, pass `--bot coord=Coordinator --bot review=Reviewer` before `--check`. To propose a missing bot, ask a local bot chat to run `vibegateway-cli goals offer research`, accept the card in Orca, and open Home.
+
+`goals start` and the dashboard’s bot launch action start a goal directly. The next goal inherits the folder’s last approved summary. Goals in the same folder run in queue order. Use `--cycles 2 --interval 15` to repeat an approved delivery after 15 minutes. The default is one cycle. Each cycle has its own round limit. All cycles share the deadline and turn budget.
+
+`goals reset` removes the saved strategy while preserving history and running goals. Track progress by goal ID. A registration receipt confirms only that the supervisor started.

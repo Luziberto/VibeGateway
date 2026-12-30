@@ -1,10 +1,10 @@
-# Como contribuir
+# Contributing
 
-Comece pelo [mapa do código](README.md#development). Indique qual edição é afetada e descreva como reproduzir o problema. Para mudanças visuais, inclua capturas com dados simulados.
+Start with the [code map](README.md#development). Identify the affected edition and explain how to reproduce the issue. For visual changes, include screenshots with simulated data.
 
-## Preparar e verificar
+## Setup and checks
 
-Na raiz, com Node.js 22.13+ e npm, execute os comandos abaixo. A compilação do Electron também valida os tipos e gera o painel em `dist/`.
+Use Node.js 22.13 or later and npm. Run these commands from the repository root. The Electron build also checks types and builds the dashboard in `dist/`.
 
 ```sh
 npm ci
@@ -12,35 +12,35 @@ npm run build:desktop
 npm test
 ```
 
-Para testar a integração com a CLI instalada, use `npm run test:cli`. O teste usa um diretório temporário e um modelo simulado em loopback.
+Run `npm run test:cli` to test the installed Codex CLI against a simulated model on loopback using a temporary directory. Run `npm run test:terminal` for the VibeGateway terminal interface.
 
-### Interface
+### User interface
 
-Instale o Chromium do Playwright e inicie o servidor após a compilação. Os testes de rascunho também requerem Python 3.
+After building, install Chromium for Playwright and start the server. Draft tests also require Python 3.
 
 ```sh
 npx playwright install chromium
 npm start
 ```
 
-Em outro terminal, execute `npm run test:ui`. Para uma porta diferente, use por exemplo `PORT=4174 npm start` e `VG_TEST_URL=http://127.0.0.1:4174 npm run test:ui`.
+Run `npm run test:ui` in another terminal. To use a different port, start with `PORT=4174 npm start` and run `VG_TEST_URL=http://127.0.0.1:4174 npm run test:ui`.
 
-As capturas de demonstração do README vêm de `tests/ui.spec.ts`. Confira os dados antes de atualizar `repo-assets/`.
+Use the fixtures in `tests/ui.spec.ts` as the basis for README screenshots. Set the interface and sample text to English and check for private data before updating `repo-assets/`.
 
-### Desktop e Native
+### Desktop and Native
 
-| Comando | O que verificar |
+| Command | What it checks |
 | --- | --- |
-| `npm run test:desktop` | Janela do Electron com perfil temporário após a compilação |
-| `cargo test --release --locked --manifest-path native/Cargo.toml` | Testes Rust após gerar `dist/` com `npm run build` |
-| `npm run test:native` | Janela e bandeja em uma sessão gráfica Linux compatível |
-| `npm run test:bridge` | Retomada da conversa pelo Bridge com modelo simulado |
+| `npm run test:desktop` | Electron window with a temporary profile after the desktop build |
+| `cargo test --release --locked --manifest-path native/Cargo.toml` | Rust tests after `npm run build` generates `dist/` |
+| `npm run test:native` | Window and tray behavior in a compatible Linux desktop session |
+| `npm run test:bridge` | Conversation resumption through the Bridge with a simulated model |
 
-Consulte o [guia nativo](native/README.md#desenvolvimento) para dependências e empacotamento. Os testes `*_live.py` podem acessar perfis reais e consumir cota. Leia os requisitos de cada teste antes de executá-lo.
+See the [Native guide](native/README.md#development) for dependencies and packaging. Some `*_live.py` tests access real profiles and consume quota. Read each test’s requirements before running it.
 
-## Organizar a mudança
+## Organizing changes
 
-- Separe alterações funcionais, reorganizações e documentação em commits que possam ser revisados individualmente.
-- Ao alterar a tradução compartilhada, confira o painel e a bandeja. Preserve os idiomas inglês, português e espanhol.
-- Ao versionar, atualize o manifesto e o arquivo de lock da edição correspondente, além do [histórico](CHANGELOG.md). Mantenha os pacotes gerados em `release/` fora do Git.
-- Descreva os testes realizados e siga as [orientações de segurança](SECURITY.md).
+- Keep functional changes, refactoring, and documentation in independently reviewable commits.
+- When changing shared translations, check the dashboard and tray in English, Portuguese, and Spanish.
+- For a release, update the relevant edition’s manifest, lockfile, and [changelog](CHANGELOG.md). Keep generated packages in `release/` out of Git.
+- Describe the checks you ran and follow the [security guidance](SECURITY.md).

@@ -57,11 +57,11 @@ Run `./cli/vibegateway-cli` with Python 3.11 or later and curses. Use the arrow 
 | What you want to do | Edition | Run from the repository root |
 | --- | --- | --- |
 | Manage accounts and monitor agents in a terminal | [Linux CLI 0.3.0](cli/README.md) | `./cli/vibegateway-cli` |
-| Review usage and chat in a browser | [Web 0.1.0](docs/web-desktop.md#servidor-web-independente) | `npm run dev` |
-| Choose a project folder and track usage from the system tray | [Electron 0.1.0](docs/web-desktop.md#desktop-electron) | `npm run desktop` |
-| Set profile priorities per project and connect Codex Desktop, SSH, and Orca | [Linux Native 0.47.0](native/README.md#usar) | `npm run native` |
+| Review usage and chat in a browser | [Web 0.1.0](docs/web-desktop.md#standalone-web-server) | `npm run dev` |
+| Choose a project folder and track usage from the system tray | [Electron 0.1.0](docs/web-desktop.md#electron-desktop) | `npm run desktop` |
+| Set profile priorities per project and connect Codex Desktop, SSH, and Orca | [Linux Native 0.47.0](native/README.md#getting-started) | `npm run native` |
 
-Run `npm ci` before starting any graphical edition from source. Native also requires Rust 1.92 or later, Cargo, a C compiler, pkg-config, and the GTK 3 and WebKitGTK 4.1 development libraries. See the [build and packaging guide](native/README.md#desenvolvimento).
+Run `npm ci` before starting any graphical edition from source. Native also requires Rust 1.92 or later, Cargo, a C compiler, pkg-config, and the GTK 3 and WebKitGTK 4.1 development libraries. See the [build and packaging guide](native/README.md#development).
 
 ### Profiles and quotas on Linux
 
@@ -69,10 +69,10 @@ Run `npm ci` before starting any graphical edition from source. Native also requ
 
 Open **Accounts and quotas** to add an account or sync existing profiles. Select **Reorder profiles** to set the priority for a project. The **Client** label identifies the profile signed in to the Desktop window. The **Server** label identifies the profile handling a response. These can be different accounts.
 
-- [Register isolated profiles](native/README.md#cadastro-independente-de-perfis)
-- [Set profile priority](native/README.md#ordem-de-prioridade)
-- [Create an Orca team with one prompt](native/README.md#equipes-no-orca--044)
-- [Configure SSH servers](native/README.md#servidores-ssh-no-linux)
+- [Register isolated profiles](native/README.md#registering-isolated-profiles)
+- [Set profile priority](native/README.md#profile-priority)
+- [Create an Orca team with one prompt](native/README.md#teams-in-orca--044)
+- [Configure SSH servers](native/README.md#ssh-servers-on-linux)
 
 <details>
 <summary>View active agents and integrations in Native</summary>
@@ -92,7 +92,7 @@ vibegateway-cli goals preview 'Implement the API, user interface, and tests'
 vibegateway-cli goals dashboard
 ```
 
-The preview uses the folder’s settings without starting agents. Before starting a goal, review the [acceptance command and execution limits](cli/README.md#objetivos-com-bots-nativos-do-orca). The command runs locally with your user permissions.
+The preview uses the folder’s settings without starting agents. Before starting a goal, review the [acceptance command and execution limits](cli/README.md#goals-with-native-orca-bots). The command runs locally with your user permissions.
 
 ## How it works
 
@@ -107,7 +107,7 @@ flowchart LR
   Rust -->|JSON-RPC over stdio| Codex
 ```
 
-Keep the web server bound to loopback. Other local processes can access its API. Native chats with [external providers](native/README.md#provedores-de-ia--043) use a temporary authenticated loopback port. Enabled providers may receive conversation history, code, and tool results. Use trusted projects and review the [security guidance](SECURITY.md).
+Keep the web server bound to loopback. Other local processes can access its API. Native chats with [external providers](native/README.md#ai-providers--043) use a temporary authenticated loopback port. Enabled providers may receive conversation history, code, and tool results. Use trusted projects and review the [security guidance](SECURITY.md).
 
 ## Development
 
@@ -122,6 +122,6 @@ Keep the web server bound to loopback. Other local processes can access its API.
 | [third_party/](third_party/freellmapi/README.md) | Source and license for the catalog adapted from FreeLLMAPI |
 | [tests/](tests/) | Gateway, interface, and integration tests |
 
-The [contributing guide](CONTRIBUTING.md), [changelog](CHANGELOG.md), and detailed edition guides are in Portuguese.
+See the [contributing guide](CONTRIBUTING.md) for setup and testing instructions and the [changelog](CHANGELOG.md) for release notes by edition.
 
 Released under the [MIT License](LICENSE).
