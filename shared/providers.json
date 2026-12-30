@@ -1,0 +1,166 @@
+{
+  "ollama-local": [
+    "Ollama Local",
+    "http://127.0.0.1:11434/v1"
+  ],
+  "gemini": [
+    "Google Gemini",
+    "https://generativelanguage.googleapis.com/v1beta/openai"
+  ],
+  "deepseek": [
+    "DeepSeek",
+    "https://api.deepseek.com/v1"
+  ],
+  "anthropic": [
+    "Anthropic",
+    "https://api.anthropic.com/v1"
+  ],
+  "openai": [
+    "OpenAI",
+    "https://api.openai.com/v1"
+  ],
+  "groq": [
+    "Groq",
+    "https://api.groq.com/openai/v1"
+  ],
+  "cerebras": [
+    "Cerebras",
+    "https://api.cerebras.ai/v1"
+  ],
+  "bai": [
+    "B.AI",
+    "https://api.b.ai/v1"
+  ],
+  "anyapi": [
+    "AnyAPI",
+    "https://api.anyapi.ai/v1"
+  ],
+  "powertokens": [
+    "PowerTokens",
+    "https://api.powertokens.ai/v1"
+  ],
+  "cheapllm": [
+    "cheapllm.shop",
+    "https://cheapllm.shop/v1"
+  ],
+  "tokenreply": [
+    "TokenReply",
+    "https://api.tokenreply.com/v1"
+  ],
+  "radeon": [
+    "AMD Radeon Cloud",
+    "https://developer.amd.com.cn/radeon/api/v1"
+  ],
+  "nvidia": [
+    "NVIDIA NIM",
+    "https://integrate.api.nvidia.com/v1"
+  ],
+  "mistral": [
+    "Mistral",
+    "https://api.mistral.ai/v1"
+  ],
+  "openrouter": [
+    "OpenRouter",
+    "https://openrouter.ai/api/v1"
+  ],
+  "huggingface": [
+    "HuggingFace Router",
+    "https://router.huggingface.co/v1"
+  ],
+  "ollama": [
+    "Ollama Cloud",
+    "https://ollama.com/v1"
+  ],
+  "kilo": [
+    "Kilo Gateway",
+    "https://api.kilo.ai/api/gateway/v1"
+  ],
+  "llm7": [
+    "LLM7",
+    "https://api.llm7.io/v1"
+  ],
+  "opencode": [
+    "OpenCode Zen",
+    "https://opencode.ai/zen/v1"
+  ],
+  "ovh": [
+    "OVH AI Endpoints",
+    "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
+  ],
+  "agnes": [
+    "Agnes AI",
+    "https://apihub.agnes-ai.com/v1"
+  ],
+  "reka": [
+    "Reka",
+    "https://api.reka.ai/v1"
+  ],
+  "siliconflow": [
+    "SiliconFlow",
+    "https://api.siliconflow.com/v1"
+  ],
+  "routeway": [
+    "Routeway",
+    "https://api.routeway.ai/v1"
+  ],
+  "bazaarlink": [
+    "BazaarLink",
+    "https://bazaarlink.ai/api/v1"
+  ],
+  "ainative": [
+    "AINative Studio",
+    "https://api.ainative.studio/api/v1"
+  ],
+  "aion": [
+    "Aion Labs",
+    "https://api.aionlabs.ai/v1"
+  ],
+  "requesty": [
+    "Requesty",
+    "https://router.requesty.ai/v1"
+  ],
+  "navy": [
+    "NavyAI",
+    "https://api.navy/v1"
+  ],
+  "nara": [
+    "NaraRouter",
+    "https://router.bynara.id/v1"
+  ],
+  "sealion": [
+    "SEA-LION",
+    "https://api.sea-lion.ai/v1"
+  ],
+  "orcarouter": [
+    "OrcaRouter",
+    "https://api.orcarouter.ai/v1"
+  ],
+  "unorouter": [
+    "UnoRouter",
+    "https://api.unorouter.com/v1"
+  ],
+  "xkiro": [
+    "xKiro",
+    "https://api.xkiro.com/v1"
+  ],
+  "qianfan": [
+    "Baidu Qianfan",
+    "https://qianfan.baidubce.com/v2"
+  ],
+  "volcengine": [
+    "Volcengine Ark",
+    "https://ark.cn-beijing.volces.com/api/v3"
+  ],
+  "longcat": [
+    "LongCat",
+    "https://api.longcat.chat/openai/v1"
+  ],
+  "xfyun": [
+    "iFlytek Spark",
+    "https://spark-api-open.xf-yun.com/v1"
+  ],
+  "custom": [
+    "OpenAI Compatible",
+    ""
+  ]
+}

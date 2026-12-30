@@ -4,7 +4,7 @@ import {Activity} from '@lucide/vue'
 import AccountName from './AccountName.vue'
 import {t} from './i18n'
 
-type Agent={client:string,account:string,model?:string,session:string,started:number,retryAt?:number,offline?:boolean}
+type Agent={teamRole?:number,providerLabel?:string,client:string,account:string,model?:string,session:string,started:number,retryAt?:number,offline?:boolean}
 const now=ref(Date.now())
 const agents=ref<Agent[]>([])
 const unavailable=ref(false)
@@ -33,10 +33,11 @@ onUnmounted(()=>clearInterval(timer))
         <thead><tr><th>{{t('Cliente')}}</th><th>{{t('Conta')}}</th><th>{{t('Modelo')}}</th><th>{{t('Sessão')}}</th></tr></thead>
         <tbody><tr v-for="a in agents" :key="a.client+a.session+a.started">
           <td><i :class="{paused:a.retryAt}"/>{{a.client}}
+            <small v-if="a.teamRole!==undefined">{{a.teamRole===0?t('Coordenador'):t('Agente')+' '+a.teamRole}}</small>
             <small v-if="a.offline">{{t('Aguardando reabertura do Orca')}}</small>
             <small v-else-if="a.retryAt" role="status">{{t('Aguardando cota')}} · {{a.retryAt>now ? t('Nova verificação em')+' '+Math.ceil((a.retryAt-now)/1000)+'s' : t('Verificando saldo')}}</small>
           </td>
-          <td><span v-if="a.retryAt">—</span><AccountName v-else :id="a.account"/></td>
+          <td><span v-if="a.retryAt">—</span><template v-else-if="a.providerLabel">{{a.providerLabel}}</template><AccountName v-else :id="a.account"/></td>
           <td>{{a.model||'—'}}</td>
           <td><code :title="a.session">{{a.session.slice(0,8)}}…{{a.session.slice(-6)}}</code></td>
         </tr></tbody>

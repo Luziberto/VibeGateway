@@ -63,7 +63,10 @@ fn draft_desktop() -> Command {
     cmd
 }
 
+#[path = "../provider_embed.rs"]
+mod provider_embed;
 const TRANSPORT: &str = concat!(
+    "import sys\nexec(sys.argv.pop(1))\n",
     include_str!("../library.py"),
     "\n",
     include_str!("../failover.py"),
@@ -80,7 +83,7 @@ fn launch(required: bool) -> Result<()> {
     );
     // Electron reads the sidebar before it starts the app-server.
     let status = Command::new("/usr/bin/python3")
-        .args(["-I", "-B", "-c", TRANSPORT, "desktop", "sidebar"])
+        .args(["-I", "-B", "-c", TRANSPORT, provider_embed::PROVIDERS, "desktop", "sidebar"])
         .status()?;
     ensure!(status.success(), "Falha ao preparar a barra lateral compartilhada.");
     let mut desktop = draft_desktop();
@@ -302,6 +305,7 @@ fn main() -> Result<()> {
                 "-B",
                 "-c",
                 TRANSPORT,
+                provider_embed::PROVIDERS,
                 "desktop",
             ])
             .arg(env::current_exe()?)

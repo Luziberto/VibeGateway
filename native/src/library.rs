@@ -73,8 +73,13 @@ pub fn failover(data: &Value) -> Result<Value> {
 
 pub fn profile_action(action: &str, data: &Value) -> Result<Value> {
     use std::process::{Command, Stdio};
+    let script = if action == "providers" {
+        concat!(include_str!("providers.py"), "\nprovider_ui(", include_str!("../../shared/providers.json"), ")")
+    } else {
+        include_str!("library.py")
+    };
     let mut child = Command::new("/usr/bin/python3")
-        .args(["-I", "-B", "-c", include_str!("library.py"), action])
+        .args(["-I", "-B", "-c", script, action])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;

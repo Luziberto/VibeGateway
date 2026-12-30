@@ -5,6 +5,7 @@
 - **Web** — a porta em `127.0.0.1` atende processos locais e não autentica usuários do sistema operacional. Não a exponha por túnel, proxy ou redirecionamento de portas.
 - **Web e Electron** — confira o projeto e o `CODEX_HOME` antes de conectar. O modo de leitura ainda permite acesso a arquivos fora do projeto. Revise extensões e servidores MCP do perfil.
 - **Native** — use apenas contas e máquinas SSH que você tem autorização para acessar. Revise a [configuração de SSH](native/README.md#servidores-ssh-no-linux) antes de sincronizar. Remover um perfil do painel preserva o login e os arquivos locais.
+- **Provedores externos do Native** — confira o domínio antes de cadastrar a chave. Os destinos habilitados para a mesma pasta e cliente podem receber histórico, instruções, código e resultados das ferramentas, inclusive após troca por erro ou cota. Use apenas serviços autorizados para esses dados. Verifique custos e políticas de retenção. O adaptador usa loopback autenticado e não deve ser exposto na rede. Proteja o chaveiro, os arquivos de configuração e os históricos locais.
 
 O Codex pode se conectar à rede e consumir cota. Após uma interrupção, verifique o que foi executado antes de repetir uma ação. O Orca pode retomar tarefas automaticamente quando houver saldo.
 

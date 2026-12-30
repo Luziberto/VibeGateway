@@ -210,9 +210,69 @@ A lista vem do catálogo local do perfil. Se o modelo for herdado, uma opção i
 
 A cada troca, o Gateway aplica as preferências do destino sobre o pedido original do cliente. As preferências não alteram o aquecimento semanal nem os perfis remotos do modo SSH.
 
+## Provedores de IA · 0.43
+
+Esta integração experimental atende aos chats locais do Orca e do Codex Desktop iniciados pelos adaptadores do Native. Ela usa o Codex App Server oficial e o Python do sistema. O [catálogo local](../shared/providers.json) inclui 35 configurações adaptadas do [FreeLLMAPI](../third_party/freellmapi/README.md), mais Ollama local, OpenAI, Gemini, DeepSeek e Anthropic. As entradas são endereços de API. A disponibilidade, o preço e as ferramentas dependem do modelo. O Gateway não consulta o serviço de catálogo do FreeLLMAPI.
+
+1. Mantenha um perfil Codex local cadastrado para o cliente. No Orca, use **Integrações → Orca IDE → Atualizar integração** e reinicie os agentes depois de concluir os turnos. Para o Desktop, reabra pelo Gateway.
+2. Em **Integrações → Provedores de IA**, adicione uma conta para um cliente e a pasta exata que ele envia em `thread/start`. Cadastre worktrees separadamente. Confira o endereço antes de informar a chave. Para uma API remota, use HTTPS, o chaveiro Secret Service e `/usr/bin/secret-tool` (libsecret-tools no Debian). Ollama local usa `http://127.0.0.1:11434/v1` e dispensa chave.
+3. Informe o ID de um modelo instalado ou disponível na conta. Escolha **Chat Completions** para a API compatível com OpenAI ou **Responses** para um servidor que aceite diretamente os eventos do Codex. Salve e use **Consultar modelos** para ler `GET /models` e ajustar a seleção. Alguns provedores não oferecem essa rota. A consulta não testa inferência.
+4. Use o mesmo grupo e os mesmos limites para credenciais com saldo compartilhado, inclusive entre clientes. Os contadores locais incluem tentativas de inferência. Zero desliga o respectivo limite. O limite por minuto usa uma janela móvel de 60 segundos. O diário reinicia à meia-noite UTC. Não representam o saldo oficial do provedor.
+5. Ative apenas destinos autorizados a receber todo o contexto do projeto. A ordem do painel define a prioridade. Abra um novo chat persistente nessa pasta. Em **Agentes ativos**, confira conta e modelo. Para voltar ao fluxo padrão de novos chats, desative todas as contas dessa pasta e cliente.
+
+### Execução e limites
+
+Cada chat externo tem seu próprio perfil em `$XDG_DATA_HOME/vibegateway-native/providers/homes` e um adaptador temporário em 127.0.0.1 com porta aleatória e autenticação por token. A chave do provedor fica no chaveiro e é consultada pelo adaptador. A pasta padrão de dados é `~/.local/share`. A remoção da conta não apaga os históricos. Chats existentes mantêm sua origem. Reativar ou adicionar destinos para a mesma pasta e cliente pode compartilhar o histórico externo com esses destinos no próximo turno.
+
+Cada turno reserva um grupo exclusivo por bloqueio de arquivo entre processos. Se todos estiverem ocupados, tente novamente depois. Em HTTP 429, 500, 502, 503 ou 504 antes da resposta, o adaptador coloca o grupo em espera e tenta outra conta habilitada. Não repete automaticamente uma transmissão parcial. O fluxo de contas ChatGPT continua com suas próprias reservas e recuperação. Não há transferência automática de conversas entre ChatGPT e APIs externas.
+
+O modo Chat Completions traduz texto, imagens de entrada e chamadas de função. Ferramentas nativas específicas do fornecedor, itens de raciocínio e bifurcação de chats externos não têm equivalência garantida. Prefira Responses para modelos com suporte nativo. SSH, Web e Electron ficam fora dessa integração.
+
+Após a compilação de release, execute na raiz `python3 -IB tests/providers.py` e `python3 -IB tests/provider_live.py`. O segundo teste usa o Codex oficial, perfis temporários e APIs simuladas em loopback. Para o painel, execute `npx playwright test tests/providers.spec.ts` após `npm run build`.
+
+## Skill multiagent no Orca · 0.44.2
+
+A instalação ou atualização da integração também cadastra a skill pessoal em `~/.codex/skills/multiagent/SKILL.md` e cria um link em `~/.agents/skills/multiagent` para os perfis isolados. Se já houver conteúdo personalizado, a instalação avisa e preserva o arquivo.
+
+Abra um novo chat Codex pelo adaptador, digite `/multiagent` e escolha **$multiagent** em **Skills**. Após selecionar, escreva apenas os argumentos, por exemplo `2 Criar API || Testar API` ou `auto Criar busca com filtros e testes`. O Gateway reconhece a seleção do menu, a forma com barra e o texto sem barra. A seleção automática por mensagem comum continua opcional em **Integrações → Orca IDE → Equipes de agentes**.
+
+## Objetivos com bots nativos · 0.46
+
+Use [a CLI de objetivos](../cli/README.md#objetivos-com-bots-nativos-do-orca) na pasta do projeto para combinar bots persistentes com um worker Codex. O adaptador reserva a conta no início de cada turno e libera ao terminar. O controlador acompanha os testes, pede correções e mantém memória local entre rodadas.
+
+## Squads automáticos no Orca · 0.45
+
+Com a seleção automática ligada, envie por exemplo “Crie uma API, interface e testes para calcular o total do carrinho”. O adaptador identifica três ou mais áreas entre backend, interface, testes, revisão e documentação, ou quatro partes separadas por ` || `. Também aceita `multiagent auto Crie squads para revisar o carrinho`. O modo numérico mantém uma equipe única.
+
+O Orca cria uma Run nativa com uma tarefa por squad e subtarefas por participante. O Gateway consulta `task-list --ready` antes de entregar cada tarefa. Cada líder aguarda os especialistas do próprio squad e recebe seus relatos e caminhos de trabalho. Os líderes trabalham em paralelo quando suas dependências permitem. O chat inicial consolida os resultados. Uma falha do especialista bloqueia o trabalho dependente. Os agentes usam chats Codex gerenciados pelo Gateway, sem terminais de `worker-start`.
+
+Com quatro agentes e um coordenador são cinco contas. Os squads iniciais são Entrega e Qualidade. A partir de seis agentes entra Integração e com oito entra Confiabilidade. O limite é um teto e a quantidade depende do escopo. Se houver menos de quatro agentes disponíveis, a seleção automática mantém uma equipe quando possível. Pedir squads explicitamente exige pelo menos quatro agentes. Se a CLI recusar a orquestração, o Gateway interrompe a execução. A Run mantém títulos, identificadores de chat e estados. Após uma interrupção abrupta podem restar tarefas abertas.
+
+## Equipes no Orca · 0.44
+
+Em **Integrações → Orca IDE**, atualize a integração e abra um novo chat Codex local com o comando do Gateway. Use uma conta para o coordenador e de duas a oito contas distintas para os agentes. O limite inicial é quatro agentes. Contas duplicadas com o mesmo identificador de usuário não contam duas vezes.
+
+| Mensagem no chat principal | Comportamento |
+| --- | --- |
+| `/multiagent 2 Crie a API e os testes` | Exige duas contas de trabalho livres além da conta principal. |
+| `/multiagent auto Implemente login, interface, testes e revisão` | Escolhe o tamanho conforme escopo, limite e contas livres. |
+| `Implemente um filtro de busca com testes` | Ativa a divisão por regras quando a opção automática está ligada. |
+
+Também funciona sem a barra inicial se o cliente interceptar comandos. Para definir as funções explicitamente, envie por exemplo `multiagent 2 Criar a API de busca || Testar a API de busca`. Use espaços ao redor de `||`. O modo numérico exige uma parte por agente quando houver separadores. O modo automático distribui as partes entre as contas livres. Sem separadores, regras locais escolhem funções predefinidas, com base em palavras-chave e tamanho do pedido. A opção de iniciar automaticamente em mensagens comuns começa desligada. Perguntas e mensagens que não começam com os verbos reconhecidos seguem o fluxo normal.
+
+Em **Equipes de agentes**, configure o limite, a criação de worktrees e a revisão final. Por padrão o Orca cria branches `codex/vg-…` a partir de HEAD, sem copiar alterações não commitadas. Worktrees e branches são preservados para conferência. Com a opção desligada, todos editam a mesma pasta. Use escopos separados para evitar conflitos. Cada agente recebe o texto original e seu papel, sem anexos nem histórico anterior do coordenador. Descreva o objetivo completo em uma mensagem de texto.
+
+A CLI local do Orca deve estar disponível em `linux-orca-cli-shim/orca`. Apenas chats Codex locais persistentes são elegíveis. Perfis de APIs externas, terminais, SSH e subagentes internos ficam fora dessa modalidade. Não habilite uma rota externa para a pasta de uma equipe. O Gateway solicita chats independentes, valida as respostas da CLI e aguarda a reserva de todas as identidades antes de entregar o trabalho. Se o Orca abrir um terminal ou falhar, podem restar abas e worktrees sem tarefa. Não há repetição automática da abertura.
+
+A exclusividade vale entre os chats gerenciados pelo adaptador local. Outros programas que acessam as mesmas contas ainda podem consumir saldo. Uma conta esgotada espera pela própria renovação. O coordenador recebe os últimos 6.000 caracteres de cada relato, o estado, a pasta e a sessão. Com revisão ligada, ele recebe a instrução de integrar mudanças compatíveis e testar, sem push nem merge automático. Com revisão desligada, apenas resume. Confira alterações parciais se um agente falhar.
+
+O coordenador mantém as reservas até o fim da síntese. Interrompa o chat principal para cancelar o grupo. Se o coordenador cair, os participantes detectam a perda do bloqueio e tentam interromper os turnos. Reiniciar o Orca não recria uma equipe automaticamente. Os arquivos temporários privados em `orca/teams` podem conter prompts e resultados após uma queda. O painel **Agentes ativos** diferencia o coordenador dos agentes numerados.
+
+Teste isolado na raiz com `python3 -IB tests/orca_team.py`. A CLI e o servidor de modelo são simulados, com processos independentes, bloqueios reais e worktrees Git temporários.
+
 ## Integrações e agentes ativos · 0.40
 
-Em **Integrações**, conecte o Codex Desktop e configure o Orca. A criação e orquestração de agentes, os worktrees e a revisão de código ficam no Orca. O Gateway seleciona as contas, aplica as preferências de modelo e gerencia a troca por cota. Os worktrees e registros de execuções das versões anteriores permanecem no disco.
+Em **Integrações**, conecte o Codex Desktop e configure o Orca. Para chats comuns, o Orca gerencia os agentes e worktrees. No modo de equipe, o Gateway coordena esses chats pela CLI local. O Gateway seleciona as contas, aplica as preferências de modelo e gerencia a troca por cota. Os worktrees e registros de execuções das versões anteriores permanecem no disco.
 
 O painel **Agentes ativos** mostra cliente, conta, modelo informado e identificador curto da sessão enquanto o turno está em execução. Consultas de cota e chats ociosos não contam como agentes ativos. Os processos locais publicam os metadados em arquivos privados com bloqueio de processo. O painel ignora registros de processos encerrados. Os registros não incluem prompts, respostas ou credenciais.
 
@@ -228,7 +288,7 @@ Em **Integrações → Orca → Configurar integração**, clique em **Instalar 
 
 O adaptador usa o Codex oficial em `/usr/lib/chatgpt/resources/codex`. Ele mantém os argumentos de inicialização do Orca nos processos de cada perfil. As chamadas auxiliares da CLI seguem para o binário oficial. O adaptador usa os perfis locais cadastrados, sem substituir o executável global, alterar a conta do Desktop ou abrir uma porta de rede. As contas e cotas continuam compartilhadas com os demais clientes. Os históricos ficam nos perfis usados e podem aparecer na biblioteca compartilhada. O Orca só retoma IDs registrados pelo adaptador. O mapa privado em `vibegateway-native/orca/threads` associa cada conversa ao perfil atual.
 
-Ao abrir um chat, a prioridade segue as regras do projeto, inclusive para worktrees Git vinculados ao repositório principal. Uma reserva exclusiva por cota evita que dois agentes do adaptador escolham o mesmo saldo. Uma janela esgotada com renovação futura é ignorada. As demais exigem confirmação de saldo. A reserva termina ao concluir o turno, após 15 segundos de espera pelo primeiro envio ou ao encerrar o processo. Ao iniciar um chat sem cotas livres, tente de novo quando outra estiver livre.
+Ao abrir um chat, a prioridade segue as regras do projeto, inclusive para worktrees Git vinculados ao repositório principal. Uma reserva exclusiva por cota evita que dois agentes do adaptador escolham o mesmo saldo. Uma janela esgotada com renovação futura é ignorada. As demais exigem confirmação de saldo. Fora do modo de equipe, a reserva termina ao concluir o turno, após 15 segundos de espera pelo primeiro envio ou ao encerrar o processo. Ao iniciar um chat sem cotas livres, tente de novo quando outra estiver livre.
 
 Os envios seguintes preferem a conta que já possui o histórico. Em caso de esgotamento, o adaptador tenta uma conta livre com saldo e histórico compatível. Se a cota acabar durante a resposta e nenhuma conta puder assumir, o painel exibe **Aguardando cota**. A próxima consulta ocorre após 15 segundos. O intervalo dobra até o máximo de dois minutos. Qualquer conta livre com saldo confirmado pode retomar a tarefa, inclusive a original. O VibeGateway salva a espera por cota dos chats locais em arquivos privados em `vibegateway-native/orca/waiting` na pasta de dados. O registro inclui os identificadores e a instrução para continuar, que pode conter os últimos 4.096 caracteres da resposta. A confirmação do novo turno ou o cancelamento remove o registro.
 
@@ -236,3 +296,7 @@ Ao reabrir o Orca, um agente que permaneceu em segundo plano volta a consultar a
 
 Valide com `python3 -IB tests/orca.py`. O teste opcional `VG_ORCA_LIVE=1 python3 -IB tests/orca_live.py` usa a compilação release e abre duas conversas temporárias de leitura em contas reais, sem enviar turnos.
 
+
+## Orquestração por pasta · 0.47
+
+Em **Integrações → Orca IDE → Orquestração**, selecione o projeto, salve a estratégia e o comando de aceite e confira a prévia antes de enviar o pedido pelo Orca. A tela mostra as equipes, a atividade por conta abreviada, os limites e os resultados de cada etapa. O mesmo núcleo atende à CLI. Consulte [configuração, exemplos e limites](../cli/README.md#orquestração-por-projeto--native-047-e-cli-03).

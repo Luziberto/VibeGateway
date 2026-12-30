@@ -8,10 +8,13 @@ import subprocess
 import tempfile
 import time
 import unittest
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "\n".join((ROOT/"native/src"/(name+".py")).read_text()
-                   for name in ("library","failover","desktop","orca_recovery","orca"))
+                   for name in ("library","failover","desktop","orca_recovery","orca","orca_plan","orca_team"))
+# Keep the fixture below Linux’s single-argument limit.
+SOURCE = f"exec(__import__('zlib').decompress({zlib.compress(SOURCE.encode())!r}))"
 FAKE = '''#!/usr/bin/python3
 import json, sys, uuid, os
 from pathlib import Path
@@ -71,7 +74,7 @@ class OrcaTest(unittest.TestCase):
         self.dir=self.base/"vibegateway-native"
         self.dir.mkdir()
         profiles=[]
-        for key in "abc":
+        for key in getattr(self,"profile_keys","abc"):
             home=self.base/key
             (home/"sessions").mkdir(parents=True)
             db=sqlite3.connect(home/"state_5.sqlite")

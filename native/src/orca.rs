@@ -11,6 +11,43 @@ fn data_dir() -> Result<PathBuf> {
     Ok(base.join("vibegateway-native"))
 }
 
+const MULTIAGENT: &str = include_str!("../skills/multiagent/SKILL.md");
+
+fn install_skill(home: &std::path::Path) -> Result<()> {
+    let dir = home.join(".codex/skills/multiagent");
+    let alias = home.join(".agents/skills/multiagent");
+    let path = dir.join("SKILL.md");
+    if alias.symlink_metadata().is_ok() {
+        ensure!(alias.canonicalize()? == dir.canonicalize()?, "Já existe outra skill multiagent em ~/.agents/skills.");
+    }
+    if path.symlink_metadata().is_ok() {
+        ensure!(fs::read_to_string(&path)? == MULTIAGENT, "Já existe uma skill multiagent diferente em ~/.codex/skills.");
+    } else {
+        fs::create_dir_all(&dir)?;
+        let file = tempfile::NamedTempFile::new_in(&dir)?;
+        fs::write(file.path(), MULTIAGENT)?;
+        file.persist_noclobber(&path)?;
+    }
+    if alias.symlink_metadata().is_err() {
+        fs::create_dir_all(alias.parent().unwrap())?;
+        std::os::unix::fs::symlink(dir,alias)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn skill_install_is_idempotent_and_preserves_custom_files() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    install_skill(home.path())?;
+    install_skill(home.path())?;
+    let path = home.path().join(".agents/skills/multiagent/SKILL.md");
+    assert_eq!(fs::read_to_string(&path)?, MULTIAGENT);
+    fs::write(&path, "custom")?;
+    assert!(install_skill(home.path()).is_err());
+    assert_eq!(fs::read_to_string(path)?, "custom");
+    Ok(())
+}
+
 pub fn status(install: bool) -> Result<Value> {
     let dir = data_dir()?.join("orca");
     let path = dir.join("vibegateway-orca");
@@ -20,6 +57,7 @@ pub fn status(install: bool) -> Result<Value> {
         let mut tmp = tempfile::NamedTempFile::new_in(&dir)?;
         std::io::copy(&mut fs::File::open(source)?, &mut tmp)?;
         tmp.as_file().set_permissions(fs::Permissions::from_mode(0o700))?;
+        install_skill(&PathBuf::from(env::var_os("HOME").context("HOME ausente")?))?;
         tmp.persist(&path)?;
     }
     let reserved = fs::read_dir(dir.join("leases")).into_iter().flatten().flatten()
@@ -71,10 +109,62 @@ fn active_turns_ignore_files_left_by_dead_clients() -> Result<()> {
     let path = tmp.path().join("123.json");
     let row = json!([{"client":"Orca","session":"example","account":"a","started":1}]);
     fs::write(&path, row.to_string())?;
-    let publisher = fs::File::open(path)?;
+    let publisher = fs::File::open(&path)?;
     fs2::FileExt::lock_exclusive(&publisher)?;
     assert_eq!(read_agents(tmp.path().to_path_buf())?,row);
     drop(publisher);
+    // A concurrent fork can briefly retain the descriptor until exec.
+    // Confirm the publisher lock is gone before testing the stale file.
+    let probe = fs::File::open(path)?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    loop {
+        match fs2::FileExt::try_lock_shared(&probe) {
+            Ok(()) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock
+                && std::time::Instant::now() < deadline =>
+                std::thread::sleep(std::time::Duration::from_millis(5)),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    drop(probe);
     assert_eq!(read_agents(tmp.path().to_path_buf())?,json!([]));
     Ok(())
+}
+
+pub fn team(data: &Value) -> Result<Value> {
+    let dir = data_dir()?.join("orca");
+    let path = dir.join("team.json");
+    if data["save"] == true {
+        let options = &data["options"];
+        ensure!(options["maximum"].as_u64().is_some_and(|n| (2..=8).contains(&n))
+            && ["automatic", "worktrees", "review"].iter().all(|k| options[*k].is_boolean()),
+            "Configuração de equipe inválida.");
+        fs::create_dir_all(&dir)?;
+        let file = tempfile::NamedTempFile::new_in(&dir)?;
+        serde_json::to_writer(file.as_file(), options)?;
+        file.persist(&path)?;
+    }
+    if path.exists() {
+        return Ok(serde_json::from_slice(&fs::read(path)?)?);
+    }
+    Ok(json!({"maximum":4,"automatic":false,"worktrees":true,"review":true}))
+}
+
+pub fn goals(data: &Value) -> Result<Value> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let root = std::path::Path::new(data["root"].as_str().context("Pasta ausente")?);
+    ensure!(root.is_absolute() && root.is_dir(), "Escolha uma pasta de projeto existente.");
+    let adapter = env::current_exe()?.with_file_name("vibegateway-orca");
+    let mut child = Command::new(adapter)
+        .args(["--vg-goals", "panel"])
+        .current_dir(root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    child.stdin.take().context("stdin")?.write_all(&serde_json::to_vec(data)?)?;
+    let output = child.wait_with_output()?;
+    ensure!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr).trim());
+    Ok(serde_json::from_slice(&output.stdout)?)
 }

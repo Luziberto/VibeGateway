@@ -80,7 +80,7 @@ fn main() -> Result<()> {
             let Ok(mut msg) = serde_json::from_str::<V>(req.body()) else {
                 return;
             };
-            if msg["action"] == "choose" {
+            if msg["action"] == "choose" || msg["action"] == "providerFolder" {
                 let dialog = gtk::FileChooserNative::new(
                     Some("Escolha uma pasta de projeto"),
                     Some(&parent),

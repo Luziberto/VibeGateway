@@ -7,13 +7,16 @@ const RECOVERY: &str = concat!(
     include_str!("../orca_recovery.py"), "\nwatch_queue()\n"
 );
 
+#[path = "../provider_embed.rs"]
+mod provider_embed;
 const TRANSPORT: &str = concat!(
+    "import sys\nexec(sys.argv.pop(1))\n",
     "__name__ = 'vg_orca'\n",
     include_str!("../library.py"), "\n",
     include_str!("../failover.py"), "\n",
     include_str!("../desktop.py"), "\n",
     include_str!("../orca_recovery.py"), "\nWATCH_BINARY = sys.argv.pop(1)\n",
-    include_str!("../orca.py"), "\norca()\n"
+    include_str!("../orca.py"), "\nexec(sys.argv.pop(1))\norca()\n"
 );
 
 fn structured(args: &[OsString]) -> bool {
@@ -40,12 +43,17 @@ fn structured(args: &[OsString]) -> bool {
 
 fn main() -> std::io::Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
+    if args.first().is_some_and(|s| s == "--vg-goals") {
+        return Err(Command::new("/usr/bin/python3")
+            .args(["-IB", "-c", concat!("import sys\nsys.argv.pop(0)\n", include_str!("../orca_plan.py"), "\n", include_str!("../orca_goals.py"))])
+            .arg(env::current_exe()?).args(&args[1..]).exec());
+    }
     if args == ["--vg-watch-quota"] {
         return Err(Command::new("/usr/bin/python3").args(["-IB", "-c", RECOVERY]).exec());
     }
     let mut cmd = if structured(&args) {
         let mut command = Command::new("/usr/bin/python3");
-        command.args(["-IB", "-c", TRANSPORT]).arg(env::current_exe()?);
+        command.args(["-IB", "-c", TRANSPORT, provider_embed::PROVIDERS]).arg(env::current_exe()?).arg(concat!(include_str!("../orca_plan.py"), "\n", include_str!("../orca_team.py")));
         command
     } else {
         Command::new("/usr/lib/chatgpt/resources/codex")

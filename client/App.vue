@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AccountName from './AccountName.vue'
+import ProviderPanel from './ProviderPanel.vue'
 import OrcaPanel from './OrcaPanel.vue'
 import ActiveAgents from './ActiveAgents.vue'
 import VSelect from './VSelect.vue'
@@ -627,6 +628,7 @@ async function save() {
           </button>
         </section>
         <OrcaPanel v-if="wry && page === 3"/>
+        <ProviderPanel v-if="wry && page === 3"/>
         <section v-if="wry && page === 3" class="card settings client-settings">
           <h2><MonitorUp/>{{ t('Conta do cliente') }}</h2>
           <p>{{ bridge.ready ? t('Em uso') : t('Perfil selecionado') }} · <b><AccountName :id="bridge.routes?.client||native.clientProfile" :name="client"/></b></p>

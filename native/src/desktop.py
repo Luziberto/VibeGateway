@@ -49,6 +49,8 @@ class Catalog:
         self.by_id = {p["id"]: group for group, p in self.projects.items()}
         self.canonical = {(key, local): self.projects[group]["id"]
                           for (key, local), group in mapping.items()}
+        if "provider_history" in globals():
+            provider_history(self)
         for tid, r in self.rows.items():
             c = self.chats[tid]
             project = self.projects.get(c["project"])
@@ -207,14 +209,19 @@ class ClientAccount:
             return [self.key]+[k for k in reversed(keys) if k!=self.key]
         return list(reversed(keys))
 
+    def blocked_by_turn(self):
+        quota = self.bridge.quota
+        external = getattr(self.bridge, "external", None)
+        return (quota.active or quota.pending or quota.busy or quota.handoff
+                or external and any(route.turn for route in external.routes.values()))
+
     def tick(self):
         if self.opener and self.opener.poll() is not None:
             self.opener = None
         if self.restore_at and time.monotonic()>=self.restore_at:
             self.restore()
         if self.enabled and not self.running and time.monotonic()>=self.next_poll:
-            quota = self.bridge.quota
-            if quota.active or quota.pending or quota.busy or quota.handoff:
+            if self.blocked_by_turn():
                 return
             self.running = True
             self.bridge.quota.advance(self.scan())
@@ -267,8 +274,7 @@ class ClientAccount:
                     unknown = True
                     continue
                 changed = key!=self.key or previous in ("waiting","unknown")
-                quota = self.bridge.quota
-                if changed and (quota.active or quota.pending or quota.busy or quota.handoff):
+                if changed and self.blocked_by_turn():
                     delay = 1
                     return
                 if changed and previous!="starting" and not self.protect_draft():
@@ -358,6 +364,7 @@ class Desktop:
         self.dirty = False
         self.refreshed = time.monotonic()
         self.initial = None
+        self.external = ProviderBridge(self) if "ProviderBridge" in globals() else None
         self.quota = self.failover_type(self)
         self.agent_file = None
         self.agents = {}
@@ -371,7 +378,10 @@ class Desktop:
         self.identity_id = "vg-identity-" + uuid.uuid4().hex
 
     def active_servers(self):
-        return sorted({key for key,tid,_ in self.quota.active if tid not in self.client.ephemeral})
+        servers = {key for key,tid,_ in self.quota.active if tid not in self.client.ephemeral}
+        if self.external:
+            servers.update(key for key,_ in self.external.live())
+        return sorted(servers)
 
     def publish_routes(self):
         if not self.route_dir or self.primary not in self.children:
@@ -395,6 +405,12 @@ class Desktop:
         # Publish only accepted turns. The OS releases the lock even on a crash.
         import fcntl
         live = {(key, tid) for key, tid, _ in self.quota.active}
+        for tid,team in getattr(self.quota,"teams",{}).items():
+            if team.stage!="done" and tid in self.agents:
+                live.add((team.key,tid))
+                self.agents[tid]["teamRole"] = team.slot+1
+        if self.external:
+            live.update(self.external.live())
         self.agents = {tid:row for tid,row in self.agents.items() if (row["account"],tid) in live or (row.get("retryAt") and tid in self.quota.handoff)}
         directory = DATA/"vibegateway-native"/"active"
         path = directory/(str(os.getpid())+".json")
@@ -460,7 +476,10 @@ class Desktop:
     def server(self, key):
         if key in self.children:
             return self.children[key].stdin
-        child = self.spawn_server(key)
+        if self.external and key in self.external.routes:
+            child = self.external.routes[key].spawn(getattr(self,"args",["app-server","--listen","stdio://"]))
+        else:
+            child = self.spawn_server(key)
         self.children[key] = child
         self.listen(key, child.stdout)
         if key != self.primary:
@@ -542,6 +561,8 @@ class Desktop:
             self.client.start()
 
     def incoming(self, key, msg):
+        if self.external and self.external.incoming(key,msg):
+            return
         if msg.get("id") == self.identity_id and "method" not in msg:
             account = (msg.get("result") or {}).get("account") or {}
             self.identities[key] = account.get("email")
@@ -635,6 +656,8 @@ class Desktop:
                 if key is None or key == self.primary:
                     return
                 self.children.pop(key).wait()
+                if self.external and key in self.external.routes:
+                    self.external.routes[key].close()
                 if key==self.client.key:
                     self.client.state="unknown"
                     self.client.next_poll=0
@@ -649,7 +672,8 @@ class Desktop:
                 continue
             if key is None:
                 try:
-                    self.outgoing(msg)
+                    if not self.external or not self.external.outgoing(msg):
+                        self.outgoing(msg)
                 except (KeyError, ValueError, OSError, sqlite3.Error):
                     if "id" in msg and "method" in msg:
                         self.error(msg["id"])
@@ -661,6 +685,9 @@ class Desktop:
         send(sys.stdout, dict(id=rid, error=dict(code=-32001, message="VibeGateway: operação indisponível no perfil de origem.")))
 
     def close(self):
+        if self.external:
+            for route in self.external.routes.values():
+                route.close()
         self.agents.clear()
         self.publish_agents()
         for child in self.children.values():

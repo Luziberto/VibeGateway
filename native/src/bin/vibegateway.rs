@@ -60,6 +60,7 @@ enum Event {
     Quit,
     Online(bool),
     Request(V),
+    ProviderReply(u32, V),
     WindowEnded,
 }
 fn localized(lang: &str, key: &str) -> String {
@@ -358,6 +359,9 @@ impl App {
             "modelPreferences" => library::profile_action("model-preferences",data),
             "failover" => library::failover(data),
             "libraryAccounts" => Ok(library::load()?["accounts"].take()),
+            "providerFolder" => Ok(data["project"].clone()),
+            "orcaTeam" => orca::team(data),
+            "orcaGoals" => orca::goals(data),
             "orcaStatus" => orca::status(false),
             "installOrca" => orca::status(true),
             "library" => library::load(),
@@ -649,6 +653,25 @@ fn main() -> Result<()> {
                     }
                     exit_after_turn = true;
                     notify(&localized(app.prefs["language"].as_str().unwrap_or("en"), "A execução continua. Reabra o VibeGateway para acompanhar."));
+                }
+            }
+            Ok(Event::ProviderReply(pid, result)) => {
+                if app.ui.as_ref().is_some_and(|ui| ui.id() == pid) {
+                    let _ = app.write(result);
+                }
+            }
+            Ok(Event::Request(req)) if req["action"] == "providers" => {
+                // Keyring prompts and network discovery must not block tray or quota events.
+                if let Some(ui) = &app.ui {
+                    let pid = ui.id();
+                    let tx = app.tx.clone();
+                    thread::spawn(move || {
+                        let result = match library::profile_action("providers", &req["data"]) {
+                            Ok(value) => json!({"id":req["id"],"value":value}),
+                            Err(e) => json!({"id":req["id"],"error":e.to_string()}),
+                        };
+                        let _ = tx.send(Event::ProviderReply(pid, result));
+                    });
                 }
             }
             Ok(Event::Request(req)) => {

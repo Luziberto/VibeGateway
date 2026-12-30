@@ -29,6 +29,7 @@ class OrcaFailover(Failover):
     def __init__(self, bridge):
         super().__init__(bridge)
         self.leases = {}
+        self.teams = {}
         self.grace = {}
         self.paused = {}
         self.failed_accounts = {}
@@ -80,16 +81,23 @@ class OrcaFailover(Failover):
 
     def unavailable(self, source, msg):
         tid = msg["params"]["threadId"]
+        ticket = goal_ticket(msg["params"]) if "goal_ticket" in globals() else None
+        if ticket and self.bridge.checkpoint and (ticket/"job").exists():
+            job = json.loads((ticket/"job").read_text())
+            if job["session"]==self.bridge.checkpoint.stem and not (ticket/"started").exists():
+                (ticket/"busy").touch()
         # Only suspend an accepted turn interrupted by the provider. Other
         # requests must receive their normal RPC response, including errors.
         if msg["id"] not in self.retries or tid in self.cancelled:
             return super().unavailable(source, msg)
         self.failed_accounts.pop(tid, None)
-        self.release(("turn", tid))
+        if tid not in self.teams:
+            self.release(("turn", tid))
         state = self.handoff[tid]
         delay = state.get("delay", self.retry_delay)
         state["delay"] = min(delay * 2, 120)
-        self.bridge.save_pause(tid, msg)
+        if tid not in self.teams:
+            self.bridge.save_pause(tid, msg)
         self.paused[tid] = (time.monotonic() + delay, source, msg)
         if tid in self.bridge.agents:
             self.bridge.agents[tid]["retryAt"] = int((time.time() + delay) * 1000)
@@ -112,6 +120,17 @@ class OrcaFailover(Failover):
         self.bridge.publish_agents()
 
     def candidates(self, scope, skip=None, *, reservation):
+        team = self.teams.get(reservation[1]) if reservation[0]=="turn" else None
+        if team:
+            # An exhausted participant waits for its own account. Never move
+            # its history onto a teammate's account or an unrelated spare.
+            if skip is None:
+                report = yield team.key, "account/rateLimits/read", dict(excludeResetCreditDetails=True)
+                if quota_state(report)=="available":
+                    info = yield team.key, "account/read", dict(refreshToken=False)
+                    if team_identity(info)==team.identity:
+                        yield team.key, None, None
+            return
         rows = json.loads(INDEX.read_text())["accounts"]
         buckets = {r["id"]:r.get("quotaId") or (
             json.dumps([r["name"], r.get("workspaceId")]) if "@" in (r.get("name") or "") else r["id"]
@@ -142,6 +161,13 @@ class OrcaFailover(Failover):
             report = yield key, "account/rateLimits/read", dict(excludeResetCreditDetails=True)
             state = quota_state(report)
             if state == "available":
+                # Profiles in different workspaces can belong to the same user.
+                # Skip aliases reserved by a team before assigning the thread.
+                if "TEAM_ROOT" in globals() and TEAM_ROOT.exists():
+                    identity = team_identity((yield key,"account/read",dict(refreshToken=False)))
+                    if identity and team_locked(TEAM_ROOT/("user-"+identity)):
+                        self.release(reservation)
+                        continue
                 yield key, None, None
             elif state == "empty":
                 seen.add(bucket)
@@ -155,6 +181,37 @@ class OrcaFailover(Failover):
             if token in self.leases:
                 self.grace[token] = time.monotonic() + 30
 
+    def forward(self,key,msg,retried=False,moved=False):
+        p = msg["params"]
+        tid = p["threadId"]
+        if "OrcaTeam" in globals() and tid not in self.teams and msg["id"] not in self.retries:
+            ticket = goal_ticket(p)
+            if ticket:
+                GoalTurn(self,key,msg,ticket).begin()
+                return
+            items = p.get("input",[])
+            text, item_count = team_input(items)
+            settings = team_settings()
+            try:
+                ticket = re.fullmatch(TEAM_MARKER+r"([a-f0-9]{32}) ([0-7])",text)
+                cwd = self.options.get(tid,{}).get("cwd") or p.get("cwd")
+                policy = policy_for(GOAL_TICKETS.parent,cwd) if cwd and not ticket else None
+                plan = (ticket[1],int(ticket[2])) if ticket else team_plan(text,settings,policy)
+                if plan:
+                    if not cwd or not Path(cwd).is_absolute() or tid in self.bridge.client.ephemeral:
+                        raise ValueError("Abra um chat persistente em uma pasta local.")
+                    if item_count!=1:
+                        raise ValueError("Use uma única mensagem de texto sem anexos.")
+                    if not ticket and plan.get("goal"):
+                        accept_goal(self,msg,cwd,text)
+                        return
+                    OrcaTeam(self,key,msg,Path(cwd).resolve(),plan,settings).begin()
+                    return
+            except (ValueError,OSError,KeyError,TypeError) as error:
+                self.fail(msg,str(error))
+                return
+        super().forward(key,msg,retried,moved)
+
     repeat_handoff = True
 
     def observe(self, key, msg):
@@ -167,7 +224,16 @@ class OrcaFailover(Failover):
                     self.leases[owner] = self.leases.pop(token)
                     self.grace[owner] = time.monotonic() + 15
                 self.release(token)
+        params = msg.get("params") or {}
+        tid = params.get("threadId")
+        team = self.teams.get(tid)
+        if team and team.key==key and msg.get("method")=="item/completed":
+            item = params.get("item") or {}
+            if item.get("type")=="agentMessage":
+                team.text = (team.text+"\n"+item.get("text",""))[-6000:]
         consumed = super().observe(key, msg)
+        if team and team.key==key and msg.get("method")=="turn/completed" and not consumed and tid not in self.handoff:
+            team.finish(params["turn"]["status"])
         if consumed and msg.get("method") == "turn/completed":
             tid = msg["params"]["threadId"]
             if tid in self.handoff and tid in self.bridge.agents:
@@ -178,11 +244,18 @@ class OrcaFailover(Failover):
         return consumed
 
     def end_handoff(self, tid, reason):
+        if tid in self.teams:
+            self.teams[tid].close()
         self.bridge.forget_pause(tid)
         super().end_handoff(tid, reason)
         self.bridge.publish_agents()
 
     def sweep(self):
+        for team in list(self.teams.values()):
+            try:
+                team.tick()
+            except (ValueError,KeyError,OSError,TypeError):
+                team.abort("Falha ao coordenar os chats do Orca.")
         if self.paused and self.bridge.runtime_id:
             # Orca can keep its provider daemon alive after the UI exits.
             current = runtime()
@@ -205,9 +278,11 @@ class OrcaFailover(Failover):
                 self.busy.add(tid)
                 # Re-evaluate the entire pool, including the original writer.
                 self.advance(self.route(source, msg))
-        live = self.busy | {tid for _, tid, _ in self.active}
+        live = set(self.teams) | self.busy | {tid for _, tid, _ in self.active}
         live.update(entry[0]["params"]["threadId"] for entry in self.pending.values())
         for owner in list(self.leases):
+            if owner[0]=="probe" and owner[1] in self.teams:
+                continue
             if owner[0] == "start" and owner not in self.grace:
                 continue  # A quota probe is still awaiting its private RPC.
             if owner[0] == "turn" and owner[1] in live:
@@ -262,7 +337,7 @@ class OrcaBridge(Desktop):
                 return
             store_wait(path, dict(thread=tid, text=msg["params"]["input"][0]["text"],
                                   runtime=runtime(), nonce=uuid.uuid4().hex[:12]))
-            start_monitor()
+            start_monitor("--vg-watch-quota")
         except OSError:
             self.release_wait()  # Keep in-process recovery available.
 
@@ -362,6 +437,20 @@ class OrcaBridge(Desktop):
                 self.error(msg["id"])
             return
         tid = params.get("threadId") or params.get("parentThreadId")
+        team = self.quota.teams.get(tid)
+        if team:
+            if method in ("turn/start","turn/steer"):
+                self.quota.fail(msg,"Aguarde o término da equipe.")
+                return
+            if method in ("turn/interrupt","thread/unsubscribe","thread/archive"):
+                if team.stage not in ("running","done","stopping"):
+                    team.close()
+                    self.quota.cancel_pause(tid)
+                    if method=="turn/interrupt":
+                        send(sys.stdout,dict(id=msg["id"],result={}))
+                        return
+                elif tid in self.quota.paused:
+                    team.close()
         if tid in self.quota.paused or (tid in self.quota.busy and tid in self.quota.handoff):
             if method in ("turn/interrupt", "thread/unsubscribe", "thread/archive"):
                 self.quota.cancel_pause(tid, method != "thread/unsubscribe")
@@ -400,24 +489,28 @@ class OrcaBridge(Desktop):
             super().close()
         finally:
             self.release_wait()
+            for team in list(self.quota.teams.values()):
+                team.close()
             for owner in list(self.quota.leases):
                 self.quota.release(owner)
 
 
-def start_monitor():
+def start_monitor(*args):
     if "WATCH_BINARY" not in globals():
         return
     env = {k:v for k,v in os.environ.items() if k in (
         "HOME","XDG_CONFIG_HOME","XDG_DATA_HOME","ORCA_USER_DATA_PATH","PATH","LANG",
         "XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS","DISPLAY","WAYLAND_DISPLAY")}
     with contextlib.suppress(OSError):
-        subprocess.Popen([WATCH_BINARY,"--vg-watch-quota"],env=env,cwd="/",start_new_session=True,
+        subprocess.Popen([WATCH_BINARY,*args],env=env,cwd="/",start_new_session=True,
                          stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
 
 def orca():
     if any(QUEUE.glob("*.json")):
-        start_monitor()
+        start_monitor("--vg-watch-quota")
+    if "GOAL_TICKETS" in globals() and any(GOAL_TICKETS.parent.glob("*/state.json")):
+        start_monitor("--vg-goals","recover")
     rows = json.loads(INDEX.read_text())["accounts"] if INDEX.exists() else []
     imported = {a["id"] for a in rows}
     profiles = [p for p in sources() if p[0] in imported and p[2].is_dir()]

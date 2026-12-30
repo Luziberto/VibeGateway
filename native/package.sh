@@ -11,6 +11,7 @@ out="$PWD/release"
 root="$work/$name"
 mkdir -p "$root/usr/bin" "$root/usr/share/applications" "$root/usr/share/icons/hicolor/512x512/apps"
 install -m755 native/target/release/{vibegateway,vibegateway-ui,vibegateway-bridge,vibegateway-orca} "$root/usr/bin/"
+install -Dm644 third_party/freellmapi/LICENSE "$root/usr/share/doc/vibegateway-native/freellmapi-LICENSE"
 install -m644 desktop/icon.png "$root/usr/share/icons/hicolor/512x512/apps/vibegateway-native.png"
 cat > "$root/usr/share/applications/vibegateway-native.desktop" <<'DESKTOP'
 [Desktop Entry]
@@ -46,7 +47,7 @@ Section: devel
 Priority: optional
 Maintainer: VibeGateway
 Depends: python3 (>= 3.14), libgtk-3-0, libwebkit2gtk-4.1-0, libc6 (>= 2.39), libgcc-s1
-Recommends: libnotify-bin
+Recommends: libnotify-bin, libsecret-tools
 Description: Painel local de sessões do Codex para Linux
 META
 # Use a distinct executable name in /usr/bin to coexist with Electron.
