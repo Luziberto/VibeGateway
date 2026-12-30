@@ -9,6 +9,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Luziberto/VibeGateway/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Luziberto/VibeGateway/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Luziberto/VibeGateway/releases"><img alt="GitHub releases" src="https://img.shields.io/github/v/release/Luziberto/VibeGateway?label=Latest"></a>
   <a href="native/README.md"><img alt="Native for Linux" src="https://img.shields.io/badge/Native-Linux-6941ed"></a>
   <a href="cli/README.md"><img alt="Interactive CLI" src="https://img.shields.io/badge/CLI-Interactive-087c91"></a>
   <a href="docs/web-desktop.md"><img alt="Web and Electron" src="https://img.shields.io/badge/UI-Web%20%2B%20Electron-16775c"></a>

@@ -46,3 +46,23 @@ See the [Native guide](native/README.md#development) for dependencies and packag
 - When changing shared translations, check the dashboard and tray in English, Portuguese, and Spanish.
 - For a release, update the relevant edition’s manifest, lockfile, and [changelog](CHANGELOG.md). Keep generated packages in `release/` out of Git.
 - Describe the checks you ran and follow the [security guidance](SECURITY.md).
+
+## GitHub Actions and releases
+
+[CI](https://github.com/Luziberto/VibeGateway/actions/workflows/ci.yml) runs on pushes and pull requests to `main`. It builds the dashboard and Electron entry points, runs Chromium tests against a temporary local server, checks the terminal and history transfer logic, and runs the Rust tests on Ubuntu 24.04. Tests that require a signed-in account or an interactive desktop remain local.
+
+For a packaging rehearsal, choose **Actions → CI → Run workflow**. Download each Linux x86-64 artifact from the run summary within seven days. This builds all editions without creating tags or publishing a release. Check the English notes and run `sha256sum -c SHA256SUMS` inside each extracted `assets` directory. After downloading an AppImage from a workflow artifact, restore its executable bit with `chmod +x`.
+
+### Publish one edition
+
+1. Update the version, corresponding lockfile where applicable, and one English section in [CHANGELOG.md](CHANGELOG.md). Use a heading such as `## Native 1.2.3`. Commit the changes and wait for CI to pass on `main`.
+2. From the reviewed commit, run `python3 .github/scripts/release.py native` with Python 3.11 or later. Substitute the edition key from the table below. Confirm the printed tag is new.
+3. Create the tag with `git tag TAG` and push only that tag with `git push origin refs/tags/TAG`, replacing `TAG` in both commands. This publishes a public release after all checks pass.
+
+| Edition key | Version source | Tag format | Linux downloads |
+| --- | --- | --- | --- |
+| `native` | `native/Cargo.toml` | `native-vX.Y.Z` | AppImage, deb, tar.gz |
+| `cli` | `cli/vibegateway-cli --version` | `cli-vX.Y.Z` | tar.gz with the Orca adapter |
+| `web-desktop` | `package.json` | `web-desktop-vX.Y.Z` | Electron AppImage and deb, source archive for Web |
+
+[Release](https://github.com/Luziberto/VibeGateway/actions/workflows/release.yml) rejects mismatched versions and missing or duplicate changelog sections. It repeats CI at the tag, packages only that edition, then verifies the checksums in a separate job. Only this last job has write permission. It uses the built-in GitHub token to create a new release. Native releases receive the **Latest** label. Existing releases and historical `native-binary-*` tags are left alone.

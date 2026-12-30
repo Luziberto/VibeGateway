@@ -1,0 +1,102 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      edition:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' && github.event_name != 'workflow_dispatch' }}
+
+jobs:
+  test:
+    name: ${{ matrix.edition }} / Linux x86-64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [web-desktop, native, cli]
+    env:
+      EDITION: ${{ matrix.edition }}
+      PACKAGE: ${{ github.event_name == 'workflow_dispatch' || inputs.edition == matrix.edition }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Check version and release notes
+        run: python3 .github/scripts/release.py "$EDITION"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+        if: matrix.edition != 'cli'
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: ${{ matrix.edition == 'native' && '1' || '' }}
+      - name: Install Linux build dependencies
+        if: matrix.edition == 'native' || (matrix.edition == 'cli' && env.PACKAGE == 'true')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev squashfs-tools p7zip-full
+          rustup update stable --no-self-update
+          rustup default stable
+      - name: Test the terminal and conversation history
+        if: matrix.edition == 'cli'
+        run: |
+          npm run test:terminal
+          python3 -IB tests/desktop_library.py
+          python3 -IB tests/release.py
+      - name: Build and test Native
+        if: matrix.edition == 'native'
+        run: |
+          npm run build
+          cargo test --release --locked --manifest-path native/Cargo.toml
+      - name: Test Web and Electron
+        if: matrix.edition == 'web-desktop'
+        run: |
+          npm run build:desktop
+          npm test
+          npx playwright install --with-deps chromium
+          npm run test:ui -- --workers=2
+      - name: Package Electron
+        if: matrix.edition == 'web-desktop' && env.PACKAGE == 'true'
+        run: npx electron-builder --linux AppImage deb --x64 --publish never --config.extraMetadata.homepage="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+      - name: Package CLI with the Orca adapter
+        if: matrix.edition == 'cli' && env.PACKAGE == 'true'
+        run: npm run package:cli
+      - name: Package Native with the verified AppImage runtime
+        if: matrix.edition == 'native' && env.PACKAGE == 'true'
+        run: |
+          curl -fsSL --retry 3 https://github.com/electron-userland/electron-builder-binaries/releases/download/appimage-12.0.1/appimage-12.0.1.7z -o "$RUNNER_TEMP/runtime.7z"
+          echo "d12ff7eb8f1d1ec4652ca5237a7fbdca33acc0c758045636feca62dc6ecb8ec4  $RUNNER_TEMP/runtime.7z" | sha256sum -c
+          7z e "$RUNNER_TEMP/runtime.7z" runtime-x64 -o"$RUNNER_TEMP"
+          cargo build --release --locked --manifest-path native/Cargo.toml
+          APPIMAGE_RUNTIME="$RUNNER_TEMP/runtime-x64" bash native/package.sh
+      - name: Stage packages, notes and checksums
+        if: env.PACKAGE == 'true'
+        run: |
+          python3 .github/scripts/release.py "$EDITION" --repo "$GITHUB_REPOSITORY" --stage bundle
+          cd bundle/assets
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.PACKAGE == 'true'
+        with:
+          name: ${{ matrix.edition }}-linux-x86_64
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
