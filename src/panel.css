@@ -1,0 +1,20 @@
+.native-panel{--ink:#202330}.dark .native-panel{--ink:#eef0f8}
+.native-panel .data-panel{overflow:hidden;margin-bottom:18px}
+.native-panel .tools{display:flex;flex-wrap:wrap;align-items:center;padding:18px 20px;gap:12px}
+.native-panel .tools h2{margin-right:auto}
+.native-panel .lookup,.native-panel .tools select{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;background:var(--soft);padding:9px 12px;font-size:13px}
+.native-panel .lookup input{border:none;background:none;width:155px;min-width:0}
+.native-panel .lookup svg{color:var(--muted);width:16px}
+.native-panel .scroll-grid{overflow:auto}
+.native-panel table{border-collapse:collapse;width:100%;text-align:left;font-size:13px;font-variant-numeric:tabular-nums}
+.native-panel th,.native-panel td{padding:14px 17px;border-bottom:1px solid var(--line);white-space:nowrap}
+.native-panel th{background:var(--soft);color:var(--muted);font-size:12px;font-weight:550;border-top:1px solid var(--line)}
+.native-panel td:first-child{font-weight:580;max-width:310px;white-space:normal;overflow-wrap:anywhere}
+.native-panel td small{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:4px;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.native-panel tbody tr:hover{background:var(--soft)}
+.native-panel .blank{padding:28px;text-align:center}
+.native-panel .heading{gap:12px;flex-wrap:wrap}
+.native-panel header{padding-right:24px!important}
+.native-panel .connection{margin-left:auto}
+.native-panel .tools .outline{margin:0}
+.client-settings{margin-bottom:18px}.client-settings select{max-width:100%;margin:8px 12px 0 0}.client-settings label{display:block}

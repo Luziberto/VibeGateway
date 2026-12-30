@@ -1,0 +1,89 @@
+{
+  "name": "vibegateway",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build",
+    "start": "node --import tsx server.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "dev": "npm run build && npm start",
+    "test:cli": "node --import tsx tests/offline.ts",
+    "test:ui": "playwright test",
+    "build:desktop": "npm run build && esbuild desktop/main.ts desktop/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=desktop-dist --out-extension:.js=.cjs",
+    "desktop": "npm run build:desktop && electron .",
+    "package": "npm run build:desktop && electron-builder --publish never",
+    "test:desktop": "node tests/desktop.mjs",
+    "test:memory": "node tests/memory.mjs",
+    "native": "npm run build:native && native/target/release/vibegateway"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@lucide/vue": "1.94.0",
+    "@playwright/test": "1.65.0",
+    "@types/node": "22",
+    "@vitejs/plugin-vue": "6.0.11",
+    "dompurify": "3.5.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "marked": "18.0.11",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vite": "8.3.3",
+    "vue": "3.5.45",
+    "vue-tsc": "3.3.11"
+  },
+  "version": "0.1.0",
+  "description": "Painel local de sessões e uso do Codex",
+  "author": "VibeGateway",
+  "main": "desktop-dist/main.cjs",
+  "build": {
+    "appId": "io.vibegateway.desktop",
+    "productName": "VibeGateway",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "desktop-dist/**/*",
+      "desktop/icon.png"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Development",
+      "icon": "desktop/icon.png",
+      "executableName": "vibegateway"
+    },
+    "deb": {
+      "maintainer": "VibeGateway",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "libgbm1",
+        "libasound2",
+        "libsecret-1-0",
+        "xdg-utils"
+      ]
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "desktop/icon.png"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "desktop/icon.png",
+      "category": "public.app-category.developer-tools"
+    }
+  },
+  "desktopName": "vibegateway.desktop",
+  "license": "MIT"
+}

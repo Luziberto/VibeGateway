@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.data/
+test-results/
+release/
+desktop-dist/
+native/target/
+
+__pycache__/
+*.pyc
+.env
+.env.*
+playwright-report/
+graphify-out/

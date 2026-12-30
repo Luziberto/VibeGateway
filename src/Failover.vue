@@ -1,0 +1,76 @@
+<script setup lang="ts">
+import VSelect from './VSelect.vue'
+import { t, translatedError } from './i18n'
+
+import {onMounted,ref,watch} from 'vue'
+import {ArrowUpDown,X} from '@lucide/vue'
+import {ordered,type Catalog} from './catalog'
+import PriorityList from './PriorityList.vue'
+const props=defineProps<{catalog:Catalog}>()
+const emit=defineEmits<{order:[ids:string[]]}>()
+const scope=ref('*'),status=ref(''),ready=ref(false)
+const loaded=ref(false)
+const editor=ref<HTMLDialogElement>()
+const rules=ref<Record<string,string[]>>({})
+const draft=ref<string[]>([])
+function order(key:string) {
+  return ordered(props.catalog.accounts,[...(rules.value[key]||[]),...(rules.value['*']||[])])
+}
+watch(()=>[props.catalog.accounts,rules.value],()=>emit('order',order('*').map(a=>a.id)),{immediate:true})
+function edit(key:string){
+  scope.value=key
+  draft.value=order(key).map(a=>a.id)
+  status.value=''
+  if(!editor.value?.open)editor.value?.showModal()
+}
+async function sync(save=false,reset=false){
+  ready.value=false
+  try{
+    const next=Object.fromEntries(Object.keys(rules.value).map(k=>[k,order(k).map(a=>a.id)]))
+    if(reset)delete next[scope.value]
+    else if(save)next[scope.value]=draft.value
+    const raw=await window.desktop!.invoke('failover',save?{rules:next}:{})||{}
+    const normalized:Record<string,string[]>={}
+    for(const field of Object.keys(raw)){
+      const key=field.replace(/^prefer:/,'')
+      if(key==='*'||key==='unassigned'||key.startsWith('project:')){
+        normalized[key]=ordered(props.catalog.accounts,[...(raw['prefer:'+key]||[]),...(raw[key]||[]),...(raw['*']||[])]).map(a=>a.id)
+      }
+    }
+    rules.value=normalized
+    loaded.value=true
+    if(save)editor.value?.close()
+    status.value=save?t('Ordem salva para o próximo envio.'):''
+  }catch(e){status.value=translatedError(e instanceof Error?e.message:String(e))}finally{ready.value=true}
+}
+function saveDefault(ids:string[]){
+  if(!ready.value || !loaded.value || editor.value?.open)return
+  scope.value='*'
+  draft.value=ids
+  status.value=''
+  return sync(true)
+}
+defineExpose({ready,loaded,saveDefault})
+onMounted(()=>sync())
+</script>
+<template>
+  <button class="outline" :disabled="!ready || !catalog.accounts.length" @click="edit('*')"><ArrowUpDown/>{{ t('Ordenar perfis') }}</button>
+  <small v-if="status && !editor?.open" role="status">{{status}}</small>
+  <dialog ref="editor" class="card settings quota-transfer" aria-labelledby="rule-title">
+    <div class="between"><h2 id="rule-title">{{scope==='*'?t('Ordem padrão'):scope==='unassigned'?t('Sem projeto'):scope.slice(8)}}</h2><button class="icon" :aria-label="t('Fechar')" @click="editor?.close()"><X/></button></div>
+    <label>{{ t('Aplicar ordem a') }} <VSelect :aria-label="t('Aplicar ordem a')" :model-value="scope" @change="edit(($event.target as HTMLSelectElement).value)">
+      <option value="*">{{ t('Todos os projetos · padrão') }}</option><option value="unassigned">{{ t('Sem projeto') }}</option>
+      <option v-for="p in catalog.projects" :key="p.id" :value="'project:'+p.name">{{p.name}}{{rules['project:'+p.name]?' '+t('· personalizada'):''}}</option>
+    </VSelect></label>
+    <p v-if="scope.startsWith('project:')">{{catalog.projects.find(p=>'project:'+p.name===scope)?.roots.join(' · ')}}</p>
+    <p>{{ t('Todos os perfis participam. A cada envio, o primeiro com saldo assume a conversa, mesmo que o atual ainda tenha cota. A troca pode copiar o histórico entre contas.') }}</p>
+    <PriorityList v-model="draft" :accounts="catalog.accounts"/>
+    <div class="between"><button class="outline" :disabled="!ready" @click="sync(true,true)">{{scope==='*'?t('Restaurar ordem original'):t('Usar ordem padrão')}}</button>
+    <button class="primary" :disabled="!ready||!draft.length" @click="sync(true)">{{ t('Salvar ordem') }}</button></div>
+    <p role="status">{{status}}</p>
+  </dialog>
+</template>
+<style scoped>
+.quota-transfer{width:min(780px,94vw);margin:auto;max-height:90vh;overflow:auto;color:inherit}
+.quota-transfer::backdrop{background:#15142d70}.quota-transfer:not([open]){display:none}
+</style>
