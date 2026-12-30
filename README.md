@@ -5,118 +5,123 @@
 <h1 align="center">VibeGateway</h1>
 
 <p align="center">
-  Acompanhe as cotas do Codex, encontre conversas e escolha quais perfis usar em cada projeto.
+  Track Codex usage, find conversations, and choose which profiles handle each project.
 </p>
 
 <p align="center">
-  <a href="native/README.md"><img alt="Native para Linux" src="https://img.shields.io/badge/Native-Linux-6941ed"></a>
-  <a href="cli/README.md"><img alt="CLI interativa" src="https://img.shields.io/badge/CLI-Interativa-087c91"></a>
-  <a href="docs/web-desktop.md"><img alt="Web e Electron" src="https://img.shields.io/badge/Interface-Web%20%2B%20Electron-16775c"></a>
-  <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/Licen%C3%A7a-MIT-48556a"></a>
+  <a href="native/README.md"><img alt="Native for Linux" src="https://img.shields.io/badge/Native-Linux-6941ed"></a>
+  <a href="cli/README.md"><img alt="Interactive CLI" src="https://img.shields.io/badge/CLI-Interactive-087c91"></a>
+  <a href="docs/web-desktop.md"><img alt="Web and Electron" src="https://img.shields.io/badge/UI-Web%20%2B%20Electron-16775c"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-48556a"></a>
 </p>
 
 <p align="center">
-  <a href="#início-rápido">Início rápido</a> ·
-  <a href="#edições">Edições</a> ·
-  <a href="#como-funciona">Arquitetura</a> ·
-  <a href="SECURITY.md">Segurança</a> ·
-  <a href="CONTRIBUTING.md">Contribuição</a> ·
-  <a href="CHANGELOG.md">Versões</a>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#editions">Editions</a> ·
+  <a href="#orca-orchestration">Orca</a> ·
+  <a href="#how-it-works">Architecture</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-![Painel Web com atividade diária, consumo por janela e conversas recentes](repo-assets/web.png)
+![Web dashboard showing daily activity, Codex usage limits, and recent conversations](repo-assets/web.png)
 
-*Painel Web em português. Todas as capturas usam dados fictícios.*
+*All screenshots use fictional accounts and sample conversations.*
 
-## Início rápido
+## Quick start
 
-**Terminal Linux** · Execute `./cli/vibegateway-cli` para acessar o [menu interativo](cli/README.md) com login, cotas, seleção de perfil e agentes do Orca. Use as setas e Enter. Requer Python 3.11+ com curses.
+### Web dashboard
 
-**Navegador** · Para abrir o painel no navegador, use Node.js 22.13 ou superior e npm. Execute na raiz do repositório.
+Install Node.js 22.13 or later and npm. From the repository root, run
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Abra [127.0.0.1:4173](http://127.0.0.1:4173). O comando compila a interface e inicia o servidor local. O painel começa desconectado.
+Open [127.0.0.1:4173](http://127.0.0.1:4173). The dashboard starts disconnected. To use your account, install the Codex CLI and follow these steps.
 
-1. Para usar sua conta, instale a CLI do Codex e confira o login com `codex login status`. Se necessário, execute `codex login`.
-2. Para mudar o idioma, abra **Preferences → Language** e salve **Português (Brasil)**.
-3. Em **Conexão**, escolha **Conectar Codex local**. Use **Ctrl+K** ou **Cmd+K** para localizar uma conversa do projeto.
+1. Run `codex login status`. If you need to sign in, run `codex login`.
+2. In the dashboard, select **Connection → Connect local Codex**.
+3. Press **Ctrl+K** or **Cmd+K** to find a conversation in the current project.
 
-Enviar uma mensagem pode consumir cota. Para encerrar o servidor, use **Ctrl+C** no terminal.
+Sending messages can consume quota. Press **Ctrl+C** in the terminal to stop the server.
 
-## Edições
+### Linux terminal
 
-| Se você quer… | Edição e versão | Como abrir |
+Run `./cli/vibegateway-cli` with Python 3.11 or later and curses. Use the arrow keys and Enter to sign in, check remaining quota, select a profile, or monitor Orca agents. The [interactive CLI guide](cli/README.md) covers direct commands and JSON output.
+
+## Editions
+
+| What you want to do | Edition | Run from the repository root |
 | --- | --- | --- |
-| Gerenciar contas e monitorar agentes no terminal | [CLI para Linux 0.3.0](cli/README.md) | `./cli/vibegateway-cli` |
-| Consultar o uso e conversar pelo navegador | [Web 0.1.0](docs/web-desktop.md#servidor-web-independente) | `npm run dev` |
-| Escolher uma pasta e acompanhar o uso pela bandeja | [Electron 0.1.0](docs/web-desktop.md#desktop-electron) | `npm run desktop` |
-| Ordenar perfis por projeto e integrar Codex Desktop, SSH e Orca | [Native para Linux 0.47.0](native/README.md#usar) | `npm run native` |
+| Manage accounts and monitor agents in a terminal | [Linux CLI 0.3.0](cli/README.md) | `./cli/vibegateway-cli` |
+| Review usage and chat in a browser | [Web 0.1.0](docs/web-desktop.md#servidor-web-independente) | `npm run dev` |
+| Choose a project folder and track usage from the system tray | [Electron 0.1.0](docs/web-desktop.md#desktop-electron) | `npm run desktop` |
+| Set profile priorities per project and connect Codex Desktop, SSH, and Orca | [Linux Native 0.47.0](native/README.md#usar) | `npm run native` |
 
-Execute `npm ci` antes de iniciar uma edição gráfica pelo código-fonte. O Native requer Rust 1.92+, Cargo, compilador C, pkg-config e bibliotecas de desenvolvimento do GTK 3 e WebKitGTK 4.1. Consulte os [requisitos e formatos de pacote](native/README.md#desenvolvimento).
+Run `npm ci` before starting any graphical edition from source. Native also requires Rust 1.92 or later, Cargo, a C compiler, pkg-config, and the GTK 3 and WebKitGTK 4.1 development libraries. See the [build and packaging guide](native/README.md#desenvolvimento).
 
-### Perfis e cotas no Linux
+### Profiles and quotas on Linux
 
-![Contas simuladas em ordem de prioridade com saldo de cinco horas e semanal](repo-assets/contas-dark.png)
+![Native dashboard showing profile priority and remaining five-hour and weekly quotas](repo-assets/accounts-dark.png)
 
-Em **Contas e cotas**, adicione uma conta ou sincronize os perfis existentes. Abra **Ordenar perfis** para escolher a prioridade de um projeto. O perfil do cliente identifica a janela do Desktop. O perfil do servidor indica quem processa a resposta. Eles podem ser diferentes.
+Open **Accounts and quotas** to add an account or sync existing profiles. Select **Reorder profiles** to set the priority for a project. The **Client** label identifies the profile signed in to the Desktop window. The **Server** label identifies the profile handling a response. These can be different accounts.
 
-- [Cadastrar perfis isolados](native/README.md#cadastro-independente-de-perfis)
-- [Definir a ordem de prioridade](native/README.md#ordem-de-prioridade)
-- [Criar uma equipe no Orca com um único prompt](native/README.md#equipes-no-orca--044)
-- [Configurar servidores SSH](native/README.md#servidores-ssh-no-linux)
+- [Register isolated profiles](native/README.md#cadastro-independente-de-perfis)
+- [Set profile priority](native/README.md#ordem-de-prioridade)
+- [Create an Orca team with one prompt](native/README.md#equipes-no-orca--044)
+- [Configure SSH servers](native/README.md#servidores-ssh-no-linux)
 
 <details>
-<summary>Ver agentes ativos e integrações no Native</summary>
+<summary>View active agents and integrations in Native</summary>
 
-![Painel de integrações com agentes simulados, Codex Desktop e Orca](repo-assets/integrations.png)
+![Integrations showing two active agents, Codex Desktop, Orca, and AI provider settings](repo-assets/integrations.png)
 
 </details>
 
-## Orquestração no Orca
+## Orca orchestration
 
-Em **Integrações → Orca IDE → Orquestração**, escolha a pasta do projeto e confira como o pedido será distribuído. Você pode manter uma conversa individual, dividir tarefas entre agentes ou acompanhar um objetivo contínuo com revisão e testes.
+Open **Integrations → Orca IDE → Orchestration**, select a project folder, and preview how Orca will handle a request. You can keep the task in one chat, split it among agents, or run a continuing goal with tests and review.
 
-Na CLI 0.3.0, [instale ou atualize o adaptador do Orca](cli/README.md#orca) para a versão do Native 0.47.0. Com `vibegateway-cli` no PATH, execute estes comandos na pasta do projeto.
+For CLI 0.3.0, [install or update the Orca adapter](cli/README.md#orca) to the version bundled with Native 0.47.0. With `vibegateway-cli` on your PATH, run these commands in the project folder.
 
 ```sh
-vibegateway-cli goals preview 'Implemente a API, a interface e os testes'
+vibegateway-cli goals preview 'Implement the API, user interface, and tests'
 vibegateway-cli goals dashboard
 ```
 
-A prévia usa a configuração da pasta e não inicia agentes. Antes de iniciar um objetivo, revise o [comando de aceite e os limites de execução](cli/README.md#objetivos-com-bots-nativos-do-orca). O comando roda localmente com as permissões do seu usuário.
+The preview uses the folder’s settings without starting agents. Before starting a goal, review the [acceptance command and execution limits](cli/README.md#objetivos-com-bots-nativos-do-orca). The command runs locally with your user permissions.
 
-## Como funciona
+## How it works
 
-A CLI usa a biblioteca de perfis do Native e chama o Codex diretamente. As três edições gráficas compartilham o painel Vue. Cada edição escolhe como enviar comandos ao serviço local.
+The CLI uses Native’s profile library and calls Codex directly. The three graphical editions share a Vue dashboard and communicate with their local services as shown below.
 
 ```mermaid
 flowchart LR
-  Web[Navegador] -->|HTTP local| Node[Serviço Node.js]
+  Web[Browser] -->|Local HTTP| Node[Node.js service]
   Electron[Electron] -->|IPC| Node
-  Native[Janela Wry] --> Rust[Serviço Rust]
-  Node -->|JSON-RPC via stdio| Codex[Codex App Server]
-  Rust -->|JSON-RPC via stdio| Codex
+  Native[Wry window] --> Rust[Rust service]
+  Node -->|JSON-RPC over stdio| Codex[Codex App Server]
+  Rust -->|JSON-RPC over stdio| Codex
 ```
 
-O modo Web usa uma porta HTTP. No Native, chats com [provedores externos](native/README.md#provedores-de-ia--043) usam uma porta temporária autenticada em loopback. Mantenha o serviço em loopback e use projetos confiáveis. Consulte os [cuidados com perfis, históricos e registros](SECURITY.md).
+Keep the web server bound to loopback. Other local processes can access its API. Native chats with [external providers](native/README.md#provedores-de-ia--043) use a temporary authenticated loopback port. Enabled providers may receive conversation history, code, and tool results. Use trusted projects and review the [security guidance](SECURITY.md).
 
-## Desenvolvimento
+## Development
 
-| Diretório | Conteúdo |
+| Directory | Contents |
 | --- | --- |
-| [cli/](cli/) | Menu interativo, consultas JSON e instalação do adaptador Orca |
-| [client/](client/) | Painel Vue, componentes e estilos |
-| [shared/](shared/) | Tipos TypeScript, traduções e catálogo de provedores |
-| [server/](server/) | Servidor HTTP, serviço de conversas e cliente JSON-RPC |
-| [desktop/](desktop/) | Processo principal, ponte IPC e ícones do Electron |
-| [native/](native/) | Serviço Linux, janela Wry, Bridge e adaptador Orca |
-| [third_party/](third_party/freellmapi/README.md) | Origem e licença do catálogo adaptado do FreeLLMAPI |
-| [tests/](tests/) | Testes do gateway, da interface e das integrações |
+| [cli/](cli/) | Interactive terminal, JSON queries, and Orca adapter installation |
+| [client/](client/) | Vue dashboard, components, and styles |
+| [shared/](shared/) | TypeScript types, translations, and provider catalog |
+| [server/](server/) | HTTP server, conversation service, and JSON-RPC client |
+| [desktop/](desktop/) | Electron main process, IPC bridge, and icons |
+| [native/](native/) | Linux service, Wry window, Bridge, and Orca adapter |
+| [third_party/](third_party/freellmapi/README.md) | Source and license for the catalog adapted from FreeLLMAPI |
+| [tests/](tests/) | Gateway, interface, and integration tests |
 
-Veja [como validar uma alteração](CONTRIBUTING.md) e o [histórico por edição](CHANGELOG.md).
+The [contributing guide](CONTRIBUTING.md), [changelog](CHANGELOG.md), and detailed edition guides are in Portuguese.
 
-Distribuído sob a [licença MIT](LICENSE).
+Released under the [MIT License](LICENSE).

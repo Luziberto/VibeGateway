@@ -1,6 +1,6 @@
 # Como contribuir
 
-Comece pelo [mapa do código](README.md#desenvolvimento). Indique qual edição é afetada e descreva como reproduzir o problema. Para mudanças visuais, inclua capturas com dados simulados.
+Comece pelo [mapa do código](README.md#development). Indique qual edição é afetada e descreva como reproduzir o problema. Para mudanças visuais, inclua capturas com dados simulados.
 
 ## Preparar e verificar
 
