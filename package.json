@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build": "vue-tsc --noEmit && vite build",
-    "start": "node --import tsx server.ts",
+    "start": "node --import tsx server/index.ts",
     "test": "node --import tsx --test tests/*.test.ts",
     "dev": "npm run build && npm start",
     "test:cli": "node --import tsx tests/offline.ts",

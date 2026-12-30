@@ -48,7 +48,7 @@ import { accountLabel, profileName, type Routes } from './catalog'
 import './panel.css'
 import ProfileQuotas from './ProfileQuotas.vue'
 import { emptyCatalog, overview } from './catalog'
-import type { Session, Snapshot, History, Limit } from './types'
+import type { Session, Snapshot, History, Limit } from '../shared/types'
 const desktop = window.desktop
 const wry = desktop?.platform === 'wry'
 const restored = ref(false)

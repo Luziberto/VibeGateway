@@ -1,4 +1,4 @@
-import type { Session, Snapshot, History } from '../src/types'
+import type { Session, Snapshot, History } from '../shared/types'
 const now = Date.now()
 const projects = ['VibeGateway', 'Workspace', 'Design System', 'API Core']
 const samples = [

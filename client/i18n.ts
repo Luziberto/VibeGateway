@@ -1,5 +1,5 @@
 import { ref, watchEffect } from 'vue'
-import messages from './messages.json'
+import messages from '../shared/messages.json'
 
 export const languages = { en: 'English', 'pt-BR': 'Português (Brasil)', es: 'Español' } as const
 type Language = keyof typeof languages

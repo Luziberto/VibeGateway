@@ -8,7 +8,7 @@ import { RefreshCw,Search,Plus,Pencil,Trash2,X,GripVertical } from '@lucide/vue'
 import ModelPreferences from './ModelPreferences.vue'
 import Failover from './Failover.vue'
 import { accountLabel,workspaceLabel,type Catalog,type Routes } from './catalog'
-import type { Limit } from './types'
+import type { Limit } from '../shared/types'
 
 type Row = { label?:string; session?:string; key?:string; stale?:boolean; connected?:boolean; workspaceId?:string; workspaceName?:string; quotaId?:string; imported?: boolean; id: string; workspace: string | null; name: string; active: boolean; plan?: string; limits?: Limit[]; at?: number }
 type Op = 'list' | 'login' | 'switch' | 'sync' | 'refresh'

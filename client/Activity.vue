@@ -4,7 +4,7 @@ import { t, locale } from './i18n'
 
 import { computed, ref } from 'vue'
 import { ChartSpline } from '@lucide/vue'
-import type { Session } from './types'
+import type { Session } from '../shared/types'
 const props = defineProps<{ sessions: Session[] }>()
 const days = ref(14),
   hover = ref<number>()

@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import { Rpc } from './rpc'
-import type { Session, Snapshot, History, Message, Limit } from './src/types'
+import type { Session, Snapshot, History, Message, Limit } from '../shared/types'
 
 const policy = { sandbox: 'read-only', approvalPolicy: 'never' }
 export function transcript(turns: any[]): Message[] {

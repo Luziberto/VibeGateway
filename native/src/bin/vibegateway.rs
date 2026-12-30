@@ -64,7 +64,7 @@ enum Event {
 }
 fn localized(lang: &str, key: &str) -> String {
     static CATALOG: std::sync::OnceLock<V> = std::sync::OnceLock::new();
-    let catalog = CATALOG.get_or_init(|| serde_json::from_str(include_str!("../../../src/messages.json")).expect("language catalog"));
+    let catalog = CATALOG.get_or_init(|| serde_json::from_str(include_str!("../../../shared/messages.json")).expect("language catalog"));
     if lang == "pt-BR" { return key.to_owned(); }
     let index = usize::from(lang == "es");
     catalog[key][index].as_str().unwrap_or(key).to_owned()

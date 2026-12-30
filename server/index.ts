@@ -4,7 +4,7 @@ import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Service } from './service'
 
-const dist = fileURLToPath(new URL('dist/', import.meta.url))
+const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const port = Number(process.env.PORT || 4173)
 const host = '127.0.0.1:' + port
 const cwd = await realpath(process.env.VIBE_PROJECT || '.')

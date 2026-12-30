@@ -1,4 +1,4 @@
-import messages from '../src/messages.json'
+import messages from '../shared/messages.json'
 import {
   app,
   BrowserWindow,
@@ -14,8 +14,8 @@ import { join, resolve, delimiter } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, existsSync, mkdirSync, writeFileSync, unlinkSync, statSync } from 'node:fs'
-import { Service } from '../service'
-import type { Snapshot } from '../src/types'
+import { Service } from '../server/service'
+import type { Snapshot } from '../shared/types'
 
 app.setName('VibeGateway')
 const linux = process.platform === 'linux',

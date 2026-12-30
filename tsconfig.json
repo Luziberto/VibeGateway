@@ -8,5 +8,5 @@
     "types": ["node", "vite/client"],
     "noEmit": true
   },
-  "include": ["desktop/*.ts", "src/**/*", "*.ts", "tests/*.ts"]
+  "include": ["desktop/*.ts", "client/**/*", "shared/**/*", "server/**/*", "*.ts", "tests/*.ts"]
 }

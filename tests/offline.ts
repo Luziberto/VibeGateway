@@ -7,7 +7,7 @@ import { once } from 'node:events'
 import { spawn, spawnSync } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { strict as assert } from 'node:assert'
-import { Rpc } from '../rpc'
+import { Rpc } from '../server/rpc'
 const dir = await mkdtemp(join(tmpdir(), 'vg-test-'))
 const server = createServer(async (req, res) => {
   for await (const _ of req) {

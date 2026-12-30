@@ -1,5 +1,5 @@
 import { t } from './i18n'
-import type { Snapshot, Limit } from './types'
+import type { Snapshot, Limit } from '../shared/types'
 
 export type Account = { label?:string; stale?: boolean; workspaceId?:string; workspaceName?:string; quotaId?:string; at?: number; limits?: Limit[]; id: string; name: string; plan?: string; connected: boolean }
 type Project = { id: number; name: string; aliases?: string[]; roots: string[]; accounts: string[] }

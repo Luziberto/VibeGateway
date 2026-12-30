@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Gateway, transcript } from '../codex'
+import { Gateway, transcript } from '../server/codex'
 
 function fixture() {
   const calls: { method: string; p: any }[] = []
