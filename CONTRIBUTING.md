@@ -16,6 +16,14 @@ Run `npm run test:cli` to test the installed Codex CLI against a simulated model
 
 Run `npm run test:transfer` with a Codex CLI that supports `thread/revert` to check history across three temporary profiles. The test uses a simulated model and verifies turn IDs, prompts, and replies after switching and reverting. Run `python3 -IB tests/desktop_library.py` for quota routing and conflicting history checks.
 
+### Optional code navigation
+
+With Graphify on PATH (tested with 0.9.130), run `npm run -s graph:watch` from the root for automatic indexing, or `npm run -s graph:update` for a single refresh. The watcher indexes on startup and after 3 seconds without edits. It reuses the local Git-ignored cache without an LLM. Restart it after changing `.graphifyignore`. If the Linux user service `graphify-vibegateway` is active, it already runs the watcher.
+
+Agents follow the root `AGENTS.md` across roles and profiles. In a fresh writable checkout, the first structural lookup builds its own missing index under a lock (Linux `flock`). Concurrent agents share the result. For read-only checkouts without an index, use targeted source searches.
+
+Try `npm run -s graph -- callers add_account`. For more context, `npm run -s graph -- query add_account` defaults to one hop and about 500 tokens. Increase `--depth` or `--budget` only when needed. Confirm results in source, especially for dynamic calls.
+
 ### User interface
 
 After building, install Chromium for Playwright and start the server. Draft tests also require Python 3.

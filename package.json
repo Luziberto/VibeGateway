@@ -6,6 +6,9 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "graph": "sh scripts/graphify.sh",
+    "graph:update": "npm run --silent graph -- update . --no-cluster",
+    "graph:watch": "node scripts/graphify-watch.mjs",
     "cli": "./cli/vibegateway-cli",
     "build:orca": "cargo build --release --locked --manifest-path native/Cargo.toml --bin vibegateway-orca",
     "package:cli": "npm run build:orca && bash cli/package.sh",

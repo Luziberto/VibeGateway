@@ -1,0 +1,12 @@
+node_modules/
+dist/
+desktop-dist/
+native/target/
+release/
+test-results/
+playwright-report/
+.data/
+.aws/
+.env*
+third_party/
+repo-assets/

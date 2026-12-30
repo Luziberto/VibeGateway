@@ -9,8 +9,17 @@ import { createInterface } from 'node:readline'
 import { strict as assert } from 'node:assert'
 import { Rpc } from '../server/rpc'
 const dir = await mkdtemp(join(tmpdir(), 'vg-test-'))
+const project = join(dir, 'project')
+await mkdir(project)
+await mkdir(join(project, '.git'))
+await copyFile('AGENTS.md', join(project, 'AGENTS.md'))
+let graphHints = 0
 const server = createServer(async (req, res) => {
-  for await (const _ of req) {
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  if (req.url?.endsWith('/responses')) {
+    const body = Buffer.concat(chunks).toString()
+    graphHints = body.split('npm run -s graph -- callers NAME').length - 1
   }
   const item = {
     type: 'message',
@@ -47,6 +56,8 @@ await writeFile(
   join(dir, 'config.toml'),
   `model_provider="fixture"
 model="gpt-5.4"
+[projects."${project}"]
+trust_level="trusted"
 [model_providers.fixture]
 name="Local"
 base_url="http://127.0.0.1:${addr.port}/v1"
@@ -87,7 +98,7 @@ try {
   rpc = client()
   await rpc.init()
   const policy = { approvalPolicy: 'never', sandbox: 'read-only' }
-  const { thread } = await rpc.call('thread/start', { cwd: dir, ...policy })
+  const { thread } = await rpc.call('thread/start', { cwd: project, ...policy })
   const other = join(dir, 'second-profile')
   const fresh = join(dir, 'third-profile')
   let active = dir
@@ -150,6 +161,7 @@ print(stage(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]))
       finished = resolve
       setTimeout(() => reject(Error('timeout')), 15000).unref()
     })
+    graphHints = 0
     await rpc.call('turn/start', {
       threadId: thread.id,
       approvalPolicy: 'never',
@@ -157,6 +169,7 @@ print(stage(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]))
       input: [{ type: 'text', text: transfer ? 'Ping ' + n : 'Ping', text_elements: [] }],
     })
     assert.equal(await done, 'completed')
+    assert.equal(graphHints, 1, 'Expected one project Graphify instruction per request')
     const history = await turns()
     const ids = history.map(t => t.id)
     assert.deepEqual(ids.slice(0, -1), expectedIds)
