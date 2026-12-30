@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="native/README.md"><img alt="Native para Linux" src="https://img.shields.io/badge/Native-Linux-6941ed"></a>
+  <a href="cli/README.md"><img alt="CLI interativa" src="https://img.shields.io/badge/CLI-Interativa-087c91"></a>
   <a href="docs/web-desktop.md"><img alt="Web e Electron" src="https://img.shields.io/badge/Interface-Web%20%2B%20Electron-16775c"></a>
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/Licen%C3%A7a-MIT-48556a"></a>
 </p>
@@ -29,7 +30,9 @@
 
 ## Início rápido
 
-Para abrir o painel no navegador, use Node.js 22.13 ou superior e npm. Execute na raiz do repositório.
+**Terminal Linux** · Execute `./cli/vibegateway-cli` para acessar o [menu interativo](cli/README.md) com login, cotas, seleção de perfil e agentes do Orca. Use as setas e Enter. Requer Python 3.11+ com curses.
+
+**Navegador** · Para abrir o painel no navegador, use Node.js 22.13 ou superior e npm. Execute na raiz do repositório.
 
 ```sh
 npm ci
@@ -48,6 +51,7 @@ Enviar uma mensagem pode consumir cota. Para encerrar o servidor, use **Ctrl+C**
 
 | Se você quer… | Edição | Após `npm ci` |
 | --- | --- | --- |
+| Gerenciar contas e monitorar agentes no terminal | [CLI para Linux](cli/README.md) | `npm run cli` |
 | Consultar o uso e conversar pelo navegador | [Web](docs/web-desktop.md#servidor-web-independente) | `npm run dev` |
 | Escolher uma pasta e acompanhar o uso pela bandeja | [Electron](docs/web-desktop.md#desktop-electron) | `npm run desktop` |
 | Ordenar perfis por projeto e integrar Codex Desktop, SSH e Orca | [Native para Linux](native/README.md#usar) | `npm run native` |
@@ -73,7 +77,7 @@ Em **Contas e cotas**, adicione uma conta ou sincronize os perfis existentes. Ab
 
 ## Como funciona
 
-O painel Vue é compartilhado. Cada edição escolhe como enviar comandos ao serviço local.
+A CLI usa a biblioteca de perfis do Native e chama o Codex diretamente. As três edições gráficas compartilham o painel Vue. Cada edição escolhe como enviar comandos ao serviço local.
 
 ```mermaid
 flowchart LR
@@ -90,6 +94,7 @@ A porta HTTP só é necessária no modo Web. Mantenha o serviço em loopback e u
 
 | Diretório | Conteúdo |
 | --- | --- |
+| [cli/](cli/) | Menu interativo, consultas JSON e instalação do adaptador Orca |
 | [client/](client/) | Painel Vue, componentes e estilos |
 | [shared/](shared/) | Tipos TypeScript e traduções |
 | [server/](server/) | Servidor HTTP, serviço de conversas e cliente JSON-RPC |
