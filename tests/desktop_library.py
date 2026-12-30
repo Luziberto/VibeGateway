@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+import uuid
 
 src = Path(__file__).resolve().parents[1]/"native/src"
 module = {"__name__": "bridge"}
@@ -118,6 +119,10 @@ class DesktopTest(unittest.TestCase):
         module["INDEX"].write_text(json.dumps(dict(accounts=[dict(id=k) for k in ("a","b")])))
         self.bridge = module["Desktop"](profiles,"a")
         self.cat = self.bridge.catalog
+
+    def tearDown(self):
+        if self.bridge.agent_file:
+            self.bridge.agent_file.close()
 
     def test_sidebar_links_only(self):
         sync = module["prepare_sidebar"]
@@ -336,12 +341,76 @@ class DesktopTest(unittest.TestCase):
         second=json.loads(output.getvalue().splitlines()[-1])["params"]
         self.assertEqual((second["model"],second["effort"],second.get("serviceTierForTurn")),("base","ultra",None))
 
+    def replacement(self, tid):
+        folder = self.cat.homes["a"] / "sessions"
+        base = folder / f"rollout-original-{tid}.jsonl"
+        header = dict(type="session_meta", payload=dict(id=tid, history_mode="paginated"))
+        prefix = json.dumps(header).encode() + b'\n{"text":"first"}\n'
+        base.write_bytes(prefix + b'{"text":"discarded"}\n')
+        header["payload"]["history_base"] = dict(thread_id=tid, end_byte_offset=len(prefix),
+                                                 end_ordinal_exclusive=2)
+        segment = folder / f"rollout-edited-{tid}_{uuid.uuid4()}.jsonl"
+        tail = b'{"text":"replacement"}\n'
+        segment.write_bytes(json.dumps(header).encode() + b"\n" + tail)
+        return base, segment, prefix + tail
+
+    def test_replacement_validation(self):
+        tid = str(uuid.uuid4())
+        a, b = (self.cat.homes[k] for k in ("a", "b"))
+        base, segment, _ = self.replacement(tid)
+        header, tail = segment.read_bytes().split(b"\n", 1)
+        for change in (dict(end_byte_offset=1), dict(end_ordinal_exclusive=3),
+                       dict(thread_id=str(uuid.uuid4())), dict(thread_id=segment.stem.split("_")[-1])):
+            with self.subTest(change=change):
+                meta = json.loads(header)
+                meta["payload"]["history_base"].update(change)
+                segment.write_bytes(json.dumps(meta).encode() + b"\n" + tail)
+                with self.assertRaises(ValueError):
+                    module["stage_history"](a, b, segment, tid)
+        segment.write_bytes(header + b"\n" + tail)
+        original = base.read_bytes()
+        base.write_bytes(original.replace(tid.encode(), str(uuid.uuid4()).encode()))
+        with self.assertRaises(ValueError):
+            module["stage_history"](a, b, segment, tid)
+        base.write_bytes(original)
+        invalid = segment.rename(segment.with_name(f"rollout-{tid}_bad.jsonl"))
+        with self.assertRaises(ValueError):
+            module["stage_history"](a, b, invalid, tid)
+        self.assertFalse(list((b / "sessions").glob("rollout-*")))
+
+    def test_replacement_keeps_divergent_destination(self):
+        tid = str(uuid.uuid4())
+        a, b = (self.cat.homes[k] for k in ("a", "b"))
+        base, segment, _ = self.replacement(tid)
+        target = b / "sessions" / base.name
+        original = base.read_bytes()
+        target.write_bytes(original)
+        with contextlib.closing(sqlite3.connect(b/"state_5.sqlite")) as db:
+            db.execute("insert into threads(id,rollout_path,archived) values(?,?,0)", (tid,str(target)))
+            db.commit()
+        with self.assertRaises(FileExistsError):
+            module["stage_history"](a, b, segment, tid)
+        self.assertEqual(target.read_bytes(), original)
+        self.assertFalse((target.parent / segment.name).exists())
+
+    def test_replacement_chain(self):
+        tid = str(uuid.uuid4())
+        a, b = (self.cat.homes[k] for k in ("a", "b"))
+        base, segment, expected = self.replacement(tid)
+        header = json.loads(segment.read_bytes().splitlines()[0])
+        header["payload"]["history_base"] = dict(thread_id=segment.stem.split("_")[-1],
+                                                 end_byte_offset=segment.stat().st_size,
+                                                 end_ordinal_exclusive=4)
+        last = segment.with_name(f"rollout-next-{tid}_{uuid.uuid4()}.jsonl")
+        last.write_bytes(json.dumps(header).encode() + b'\n{"text":"last"}\n')
+        dest = module["stage_history"](a, b, last, tid)
+        self.assertEqual(dest.read_bytes(), expected + b'{"text":"last"}\n')
+        self.assertIn(b"discarded", base.read_bytes())
+
     def test_transfer(self):
         self.set_preferences("b", model="base",speed="priority")
-        import uuid
         tid = str(uuid.uuid4())
-        src = self.cat.homes["a"]/"sessions"/("rollout-test-"+tid+".jsonl")
-        src.write_text(json.dumps(dict(type="session_meta",payload=dict(id=tid)))+"\n")
+        _, src, expected = self.replacement(tid)
         b = self.bridge
         streams = {k:io.StringIO() for k in ("a","b")}
         b.server = streams.__getitem__
@@ -357,7 +426,7 @@ class DesktopTest(unittest.TestCase):
         answer("b","account/read",dict(userId="u2",account=dict(type="chatgpt")))
         answer("a","thread/unsubscribe",dict(status="unsubscribed"))
         dest = self.cat.homes["b"]/"sessions"/src.name
-        self.assertEqual(dest.read_bytes(),src.read_bytes())
+        self.assertEqual(dest.read_bytes(),expected)
         answer("b","thread/resume",dict(thread=dict(id=tid,path=str(dest))))
         self.assertEqual(b.live[tid],"b")
         actual=json.loads(streams["b"].getvalue().splitlines()[-1])["params"]
@@ -394,7 +463,6 @@ class DesktopTest(unittest.TestCase):
         self.assertFalse(self.bridge.quota.busy)
 
     def test_return_only_extends_an_unchanged_prefix(self):
-        import uuid
         tid=str(uuid.uuid4())
         a,b=[self.cat.homes[k] for k in ("a","b")]
         src=a/"sessions"/("rollout-"+tid+".jsonl")

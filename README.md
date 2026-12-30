@@ -59,7 +59,7 @@ Run `./cli/vibegateway-cli` with Python 3.11 or later and curses. Use the arrow 
 | Manage accounts and monitor agents in a terminal | [Linux CLI 0.3.0](cli/README.md) | `./cli/vibegateway-cli` |
 | Review usage and chat in a browser | [Web 0.1.0](docs/web-desktop.md#standalone-web-server) | `npm run dev` |
 | Choose a project folder and track usage from the system tray | [Electron 0.1.0](docs/web-desktop.md#electron-desktop) | `npm run desktop` |
-| Set profile priorities per project and connect Codex Desktop, SSH, and Orca | [Linux Native 0.47.0](native/README.md#getting-started) | `npm run native` |
+| Set profile priorities per project and connect Codex Desktop, SSH, and Orca | [Linux Native 0.47.1](native/README.md#getting-started) | `npm run native` |
 
 Run `npm ci` before starting any graphical edition from source. Native also requires Rust 1.92 or later, Cargo, a C compiler, pkg-config, and the GTK 3 and WebKitGTK 4.1 development libraries. See the [build and packaging guide](native/README.md#development).
 
@@ -85,7 +85,7 @@ Open **Accounts and quotas** to add an account or sync existing profiles. Select
 
 Open **Integrations → Orca IDE → Orchestration**, select a project folder, and preview how Orca will handle a request. You can keep the task in one chat, split it among agents, or run a continuing goal with tests and review.
 
-For CLI 0.3.0, [install or update the Orca adapter](cli/README.md#orca) to the version bundled with Native 0.47.0. With `vibegateway-cli` on your PATH, run these commands in the project folder.
+For CLI 0.3.0, [install or update the Orca adapter](cli/README.md#orca) to the version bundled with Native 0.47.1. With `vibegateway-cli` on your PATH, run these commands in the project folder.
 
 ```sh
 vibegateway-cli goals preview 'Implement the API, user interface, and tests'

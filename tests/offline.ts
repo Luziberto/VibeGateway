@@ -1,6 +1,6 @@
 // Smoke test of the installed CLI against a local, deterministic Responses endpoint.
 import { createServer } from 'node:http'
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, writeFile, rm, copyFile, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
@@ -54,6 +54,7 @@ wire_api="responses"
 `,
 )
 let finished: ((v: string) => void) | undefined
+const transfer = process.env.VIBE_TEST_TRANSFER === '1'
 const executable = process.env.VIBE_TEST_BRIDGE
 process.env.XDG_DATA_HOME = join(dir, 'data')
 delete process.env.VIBEGATEWAY_SERVER_PID
@@ -87,8 +88,44 @@ try {
   await rpc.init()
   const policy = { approvalPolicy: 'never', sandbox: 'read-only' }
   const { thread } = await rpc.call('thread/start', { cwd: dir, ...policy })
-  for (let n = 1; n <= 2; n++) {
-    if (n === 2) {
+  const other = join(dir, 'second-profile')
+  const fresh = join(dir, 'third-profile')
+  let active = dir
+  let expectedIds: string[] = []
+  const prompts: string[] = []
+  const turns = async () => (await rpc!.call('thread/turns/list', {
+    threadId: thread.id, limit: 20, itemsView: 'full', sortDirection: 'asc',
+  })).data as {id: string, items: {text?: string, type: string, content?: {text?: string}[]}[]}[]
+  async function switchProfile(destination: string) {
+    const source = (await rpc!.call('thread/read', {threadId: thread.id, includeTurns: false})).thread
+    await rpc!.close()
+    const result = spawnSync('python3', ['-IB', '-c', `
+import runpy, sys
+from pathlib import Path
+lib = runpy.run_path("native/src/library.py")
+stage = runpy.run_path("native/src/failover.py", init_globals={"database":lib["database"]})["stage_history"]
+print(stage(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]))
+`, active, destination, source.path, thread.id], {encoding: 'utf8'})
+    assert.equal(result.status, 0, result.stderr)
+    const path = result.stdout.trim()
+    active = destination
+    process.env.CODEX_HOME = active
+    rpc = client()
+    await rpc.init()
+    const resumed = await rpc.call('thread/resume', {threadId: thread.id, path, excludeTurns: true, ...policy})
+    assert.equal(resumed.thread.id, thread.id)
+    assert.equal(resumed.thread.path, path)
+    assert.deepEqual((await turns()).map(t => t.id), expectedIds)
+  }
+  if (transfer) {
+    for (const home of [other, fresh]) {
+      await mkdir(home)
+      await copyFile(join(dir, 'config.toml'), join(home, 'config.toml'))
+    }
+  }
+  for (let n = 1; n <= (transfer ? 6 : 2); n++) {
+    if (transfer && n === 2) await switchProfile(other)
+    if (!transfer && n === 2) {
       if (supervisor) {
         await rpc.close()
         assert.equal(String(status().codexPid), process.env.VIBEGATEWAY_SERVER_PID)
@@ -98,6 +135,17 @@ try {
       const resumed: { thread: { id: string } } = await rpc.call('thread/resume', { threadId: thread.id, excludeTurns: true, ...policy })
       assert.equal(resumed.thread.id, thread.id)
     }
+    if (transfer && n === 3) {
+      const beforeTurnId = expectedIds.pop()
+      prompts.pop()
+      await rpc.call('thread/revert', {threadId: thread.id, beforeTurnId})
+      assert.deepEqual((await turns()).map(t => t.id), expectedIds)
+    }
+    // Resume a replacement rollout first on a fresh profile, then on its
+    // original profile, then on one that only saw the first turn.
+    if (transfer && n === 4) await switchProfile(fresh)
+    if (transfer && n === 5) await switchProfile(other)
+    if (transfer && n === 6) await switchProfile(dir)
     const done = new Promise<string>((resolve, reject) => {
       finished = resolve
       setTimeout(() => reject(Error('timeout')), 15000).unref()
@@ -106,18 +154,20 @@ try {
       threadId: thread.id,
       approvalPolicy: 'never',
       sandboxPolicy: { type: 'readOnly', networkAccess: false },
-      input: [{ type: 'text', text: 'Ping', text_elements: [] }],
+      input: [{ type: 'text', text: transfer ? 'Ping ' + n : 'Ping', text_elements: [] }],
     })
     assert.equal(await done, 'completed')
-    const r: { data: { items: {text?: string}[] }[] } = await rpc.call('thread/turns/list', {
-      threadId: thread.id,
-      limit: 20,
-      itemsView: 'full',
-      sortDirection: 'desc',
-    })
-    assert.equal(r.data.length, n)
-    assert.ok(r.data[0].items.some((i) => i.text === 'LOCAL_OK'))
-    console.log('OK: ' + n + ' turno(s) no mesmo chat com modelo simulado.')
+    const history = await turns()
+    const ids = history.map(t => t.id)
+    assert.deepEqual(ids.slice(0, -1), expectedIds)
+    expectedIds = ids
+    prompts.push(transfer ? 'Ping ' + n : 'Ping')
+    assert.equal(history.length, prompts.length)
+    for (const [index, turn] of history.entries()) {
+      assert.ok(turn.items.some(i => i.text === 'LOCAL_OK'))
+      assert.ok(turn.items.some(i => i.type === 'userMessage' && i.content?.[0]?.text === prompts[index]))
+    }
+    console.log('OK: ' + history.length + ' turno(s) no mesmo chat com modelo simulado.')
   }
 } finally {
   await rpc?.close()

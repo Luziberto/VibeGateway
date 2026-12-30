@@ -158,6 +158,8 @@ Before each submission, the Bridge checks profiles in order and selects the firs
 
 **History can cross personal and business accounts.** The Bridge keeps the conversation ID and copies JSONL history, including tool results, to the destination profile. When switching back, the older copy must exactly match the beginning of the current history. The Bridge preserves divergent histories. A submission may stop if no destination is compatible.
 
+Starting in 0.47.1, the Bridge follows the saved history boundaries after a turn is reverted. It transfers the retained turns and subsequent replacements without replaying discarded turns. When returning to an existing profile, it keeps that profile’s indexed file and extends it only after checking the visible history. Missing or conflicting segments stop the switch. Keep the original session files together. Run `npm run test:transfer` for an isolated round trip across three temporary profiles.
+
 A terminal `usageLimitExceeded` error during execution can trigger one automatic continuation from saved history. The continuation asks the model to check state before repeating actions. External operations may still run twice. Network errors and transient limits do not trigger retries. Test local routing without real accounts using `/usr/bin/python3 -I -B tests/desktop_library.py`.
 
 ## SSH servers on Linux

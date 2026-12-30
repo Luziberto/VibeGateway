@@ -47,68 +47,145 @@ def priority(scope, keys, rules):
     return list(dict.fromkeys(k for k in ordered if k in ids and k!="@active")) or ids
 
 
+def rollout_key(path, tid):
+    """Codex names a replacement rollout after both the chat and its new history ID."""
+    name = path.name.removesuffix(".zst")
+    if not name.endswith(".jsonl"):
+        raise ValueError("Histórico indisponível")
+    stem = name[:-6]
+    if stem.endswith("-" + tid):
+        return tid
+    prefix, _, key = stem.rpartition("_")
+    if not prefix.endswith("-" + tid) or str(uuid.UUID(key)) != key or key == tid:
+        raise ValueError("Histórico indisponível")
+    return key
+
+
+def history_snapshot(root, path, tid, output, seen, boundary=None):
+    """Write the visible history, excluding turns removed by thread/revert.
+
+    A base offset counts uncompressed bytes in one file. Its ordinal counts
+    records across the entire chain, including each segment's metadata line.
+    """
+    path = path.resolve(strict=True)
+    key = rollout_key(path, tid)
+    if not path.is_relative_to(root) or not path.is_file() or key in seen or len(seen) >= 64:
+        raise ValueError("Histórico inválido")
+    seen.add(key)
+    before = path.stat()
+    opener = open
+    if path.suffix == ".zst":
+        from compression import zstd
+        opener = zstd.open
+    with opener(path, "rb") as stream:
+        header = stream.readline()
+        meta = json.loads(header)
+        payload = meta.get("payload") if isinstance(meta, dict) else None
+        if not isinstance(payload, dict) or meta.get("type") != "session_meta" or payload.get("id") != tid:
+            raise ValueError("Histórico divergente")
+        base = payload.get("history_base")
+        ordinal = 0
+        if base is not None:
+            if not isinstance(base, dict) or payload.get("history_mode") != "paginated":
+                raise ValueError("Base de histórico inválida")
+            parent = base.get("thread_id")
+            offset = base.get("end_byte_offset")
+            end = base.get("end_ordinal_exclusive")
+            if (not isinstance(parent, str) or str(uuid.UUID(parent)) != parent or parent in seen
+                    or type(offset) is not int or offset <= 0 or type(end) is not int or end <= 0):
+                raise ValueError("Base de histórico inválida")
+            # Never search for an unrelated chat, even if its UUID is in the header.
+            suffix = "-" + tid + ("" if parent == tid else "_" + parent) + ".jsonl"
+            matches = [p for p in root.rglob("*" + suffix + "*")
+                       if p.name.endswith((suffix, suffix+".zst"))]
+            if len(matches) != 1 or matches[0].is_symlink():
+                raise ValueError("Base de histórico ausente ou ambígua")
+            history_snapshot(root, matches[0], tid, output, seen, (offset, end))
+            ordinal = end
+        else:
+            output.write(header)
+        ordinal += 1
+        if boundary:
+            offset, end = boundary
+            size = len(header)
+            while size < offset:
+                line = stream.readline()
+                if not line or not line.endswith(b"\n"):
+                    raise ValueError("Base de histórico incompleta")
+                size += len(line)
+                ordinal += 1
+                output.write(line)
+            if size != offset or ordinal != end:
+                raise ValueError("Limites de histórico divergentes")
+        else:
+            shutil.copyfileobj(stream, output)
+    after = path.stat()
+    if (not header.endswith(b"\n") or not os.path.samestat(before, after)
+            or after.st_size != before.st_size or after.st_mtime_ns != before.st_mtime_ns):
+        raise ValueError("Histórico em uso")
+
+
 def stage_history(home, destination, path, tid):
-    """Publish a consistent, private snapshot. Extend only a verified prefix on return."""
+    """Only append to an existing rollout after verifying its entire visible prefix."""
     if str(uuid.UUID(tid)) != tid:
         raise ValueError("ID inválido")
-    base = home.resolve()/"sessions"
+    root = home.resolve()/"sessions"
     source = Path(path)
     if not source.exists() and Path(str(source)+".zst").is_file():
         source = Path(str(source)+".zst")
-    source = source.resolve(strict=True)
-    relative = source.relative_to(base)
-    if source.suffix == ".zst":
-        from compression import zstd
+    relative = source.resolve(strict=True).relative_to(root)
+    if relative.suffix == ".zst":
         relative = relative.with_suffix("")
-        opener = zstd.open
-    else:
-        opener = open
-    if not relative.name.endswith(f"-{tid}.jsonl") or not source.is_file():
-        raise ValueError("Histórico indisponível")
-    target = destination.resolve()/"sessions"/relative
-    if not target.resolve().is_relative_to(destination.resolve()/"sessions"):
+    dest = destination.resolve()/"sessions"
+    target = dest/relative
+    # Codex rejects a fresh path if this profile has already indexed the thread.
+    if (destination/"state_5.sqlite").is_file():
+        with contextlib.closing(database(destination)) as db:
+            row = db.execute("select rollout_path,archived from threads where id=?", (tid,)).fetchone()
+        if row:
+            target = Path(row[0])
+            if row[1] or not target.is_file() or target.suffix != ".jsonl":
+                raise ValueError("Destino indisponível")
+    if target.is_symlink() or not target.resolve().is_relative_to(dest):
         raise ValueError("Destino inválido")
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    before = source.stat()
-    with opener(source, "rb") as stream, tempfile.NamedTemporaryFile(dir=target.parent) as tmp:
-        header = stream.readline()
-        meta = json.loads(header)
-        if meta.get("type") != "session_meta" or meta["payload"]["id"] != tid:
-            raise ValueError("Histórico divergente")
-        tmp.write(header)
-        shutil.copyfileobj(stream, tmp)
-        tmp.flush()
+    with tempfile.NamedTemporaryFile(dir=target.parent) as tmp:
+        history_snapshot(root, source, tid, tmp, set())
         tmp.seek(-1, 2)
-        if tmp.read() != b"\n" or source.stat().st_mtime_ns != before.st_mtime_ns:
+        if tmp.read() != b"\n":
             raise ValueError("Histórico em uso")
-        # Returning to a previous profile is safe only when its entire rollout
-        # is a byte prefix of the new one. Never replace a divergent branch.
         try:
             os.link(tmp.name, target)
+            return target
         except FileExistsError:
             if target.is_symlink() or not target.is_file():
                 raise
-            with target.open("rb") as old:
-                prior = os.fstat(old.fileno())
-                tmp.seek(0)
-                while chunk := old.read(1024*1024):
-                    if tmp.read(len(chunk)) != chunk:
-                        raise
-                if not prior.st_size or prior.st_size==os.fstat(tmp.fileno()).st_size:
-                    raise
+        prior = target.stat()
+        with tempfile.TemporaryFile(dir=target.parent) as visible:
+            history_snapshot(dest, target, tid, visible, set())
+            visible.seek(0)
+            tmp.seek(0)
+            while chunk := visible.read(1024*1024):
+                if tmp.read(len(chunk)) != chunk:
+                    raise FileExistsError("Histórico divergente")
+            if not visible.tell() or visible.tell() == os.fstat(tmp.fileno()).st_size:
+                raise FileExistsError("Histórico já existente")
+        # Preserve the destination's own segment header and database offsets.
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as updated:
+            try:
+                with target.open("rb") as old:
+                    shutil.copyfileobj(old, updated)
+                    old.seek(-1, 2)
+                    if old.read() != b"\n":
+                        raise ValueError("Histórico incompleto")
+                shutil.copyfileobj(tmp, updated)
+                updated.flush()
                 now = target.stat()
-                if not os.path.samestat(now,prior) or now.st_size!=prior.st_size or now.st_mtime_ns!=prior.st_mtime_ns:
-                    raise
-                tmp.seek(prior.st_size-1)
-                if tmp.read(1)!=b"\n":
-                    raise
-                # NamedTemporaryFile owns its path. Publish a separate hard link.
-                link = target.with_name(".vg-"+uuid.uuid4().hex)
-                os.link(tmp.name,link)
-                try:
-                    os.replace(link,target)
-                finally:
-                    link.unlink(missing_ok=True)
+                if not os.path.samestat(now, prior) or now.st_size != prior.st_size or now.st_mtime_ns != prior.st_mtime_ns:
+                    raise FileExistsError("Histórico em uso")
+                os.replace(updated.name, target)
+            finally:
+                Path(updated.name).unlink(missing_ok=True)
     return target
 
 

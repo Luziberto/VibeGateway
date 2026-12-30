@@ -14,6 +14,8 @@ npm test
 
 Run `npm run test:cli` to test the installed Codex CLI against a simulated model on loopback using a temporary directory. Run `npm run test:terminal` for the VibeGateway terminal interface.
 
+Run `npm run test:transfer` with a Codex CLI that supports `thread/revert` to check history across three temporary profiles. The test uses a simulated model and verifies turn IDs, prompts, and replies after switching and reverting. Run `python3 -IB tests/desktop_library.py` for quota routing and conflicting history checks.
+
 ### User interface
 
 After building, install Chromium for Playwright and start the server. Draft tests also require Python 3.

@@ -2,6 +2,12 @@
 
 Each edition has its own version number. The Native 0.43.0 through 0.46.0 notes describe milestones included in the 0.47.0 source snapshot. Build artifacts in `release/` stay out of Git.
 
+## Native 0.47.1
+
+- Fixed profile switching after Codex reverts a turn. The Gateway reconstructs the retained history and adds the replacement turns without restoring discarded messages.
+- Returning to a profile now uses its existing conversation path. The Gateway verifies that the saved history matches the start of the incoming conversation before extending it. Missing, ambiguous, or conflicting history stops the transfer.
+- Rebuild and restart the Bridge after active turns finish. Update the Orca integration to use the new adapter for new chats.
+
 ## Native 0.47.0
 
 - The [per-folder orchestration panel](native/README.md#per-folder-orchestration--047) lets you configure a strategy, preview task assignments, and inspect team activity, memory, and history.
