@@ -1,69 +1,102 @@
-# VibeGateway
+<p align="center">
+  <img src="desktop/icon.png" width="80" alt="">
+</p>
 
-Painel local para gerenciar contas do Codex, projetos, cotas e conversas. A interface usa Vue 3, TypeScript e Vite. O serviço Node.js fala JSON-RPC por stdio com um processo próprio do Codex App Server.
+<h1 align="center">VibeGateway</h1>
 
-## VibeGateway Native para Linux
+<p align="center">
+  Acompanhe as cotas do Codex, encontre conversas e escolha quais perfis usar em cada projeto.
+</p>
 
-Consulte o [cadastro de perfis](native/README.md#cadastro-independente-de-perfis) para configurar as contas. A edição [Rust + KSNI + Wry](native/README.md) reutiliza o painel Vue, libera a janela ao fechar e pode suspender o Codex ocioso. Execute npm run native para compilar e abrir ou use AppRun na pasta extraída do pacote nativo.
+<p align="center">
+  <a href="native/README.md"><img alt="Native para Linux" src="https://img.shields.io/badge/Native-Linux-6941ed"></a>
+  <a href="docs/web-desktop.md"><img alt="Web e Electron" src="https://img.shields.io/badge/Interface-Web%20%2B%20Electron-16775c"></a>
+  <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/Licen%C3%A7a-MIT-48556a"></a>
+</p>
 
-## Desktop Electron
+<p align="center">
+  <a href="#início-rápido">Início rápido</a> ·
+  <a href="#edições">Edições</a> ·
+  <a href="#como-funciona">Arquitetura</a> ·
+  <a href="SECURITY.md">Segurança</a> ·
+  <a href="CONTRIBUTING.md">Contribuição</a> ·
+  <a href="CHANGELOG.md">Versões</a>
+</p>
 
-Execute o AppImage em Linux x64 ou use o pacote Debian. Em **Conexão → Escolher pasta**, selecione um projeto confiável e clique em **Conectar Codex local**. O aplicativo começa desconectado. O chat requer o Codex CLI no PATH ou em ~/.local/bin e login do ChatGPT. O processo principal se comunica com a interface por IPC, sem iniciar o servidor HTTP. A interface usa isolamento de contexto, sandbox e uma ponte de comandos restrita.
+![Painel Web com atividade diária, consumo por janela e conversas recentes](repo-assets/web.png)
 
-Em **Preferências**, escolha o tema, o limite de alerta, notificações e comportamento ao fechar. A inicialização com o sistema é opcional e fica disponível no aplicativo empacotado. Mantenha o AppImage em um caminho fixo ao ativá-la. O menu da bandeja mostra o consumo real, permite reabrir a janela e encerrar o aplicativo. No Linux a detecção usa gdbus e StatusNotifierWatcher. Sem bandeja compatível o fechamento encerra o app.
+*Painel Web em português. Todas as capturas usam dados fictícios.*
 
-Para economizar memória ao fechar, o aplicativo libera a janela e recria o painel ao reabrir. O serviço continua acompanhando a conta conectada. A janela permanece oculta em vez de ser liberada quando há um rascunho, um envio ou um carregamento. Para liberar toda a memória do aplicativo, use **Sair do VibeGateway** na bandeja ou desative **Continuar em segundo plano**. Ao sair, aguarde o término das tarefas.
+## Início rápido
 
-### Desenvolvimento do desktop
-
-Na raiz do repositório, instale com npm ci e execute npm run desktop. Use npm run package para empacotar no sistema atual. No Linux, o empacotador Debian pode precisar do pacote libxcrypt-compat para o Ruby do FPM. Os destinos configurados são AppImage e deb no Linux, NSIS no Windows e DMG no macOS. Somente os pacotes de Linux x64 foram gerados localmente.
-
-Após npm run build:desktop, execute npm run test:desktop para validar a janela com perfil temporário. VIBE_CHECK_LOCAL=1 também consulta a conta real sem enviar mensagens. npm run test:memory mede PSS em Linux via /proc, somando os processos do aplicativo desconectado após três segundos em cada estado. As medições variam conforme o ambiente.
-
-## Servidor web independente
-
-Requer Node.js 22.13+ e npm. Para usar dados reais, instale a CLI oficial do Codex e entre com o ChatGPT. A versão testada foi a 0.174.0.
-
-Na raiz do repositório, execute
+Para abrir o painel no navegador, use Node.js 22.13 ou superior e npm. Execute na raiz do repositório.
 
 ```sh
 npm ci
-npm run build
-npm start
+npm run dev
 ```
 
-Abra [o painel local](http://127.0.0.1:4173). O painel começa vazio até a conexão. Selecione **Conexão → Conectar Codex local** para usar o login da CLI. A conexão consulta os dados da conta. O envio de mensagens reais pode consumir cota.
+Abra [127.0.0.1:4173](http://127.0.0.1:4173). O comando compila a interface e inicia o servidor local. O painel começa desconectado.
 
-Por padrão o projeto é a pasta atual. Para escolher outro projeto, use um caminho absoluto antes de iniciar.
+1. Para usar sua conta, instale a CLI do Codex e confira o login com `codex login status`. Se necessário, execute `codex login`.
+2. Para mudar o idioma, abra **Preferences → Language** e salve **Português (Brasil)**.
+3. Em **Conexão**, escolha **Conectar Codex local**. Use **Ctrl+K** ou **Cmd+K** para localizar uma conversa do projeto.
 
-```sh
-VIBE_PROJECT=/caminho/do/projeto PORT=4173 npm start
+Enviar uma mensagem pode consumir cota. Para encerrar o servidor, use **Ctrl+C** no terminal.
+
+## Edições
+
+| Se você quer… | Edição | Após `npm ci` |
+| --- | --- | --- |
+| Consultar o uso e conversar pelo navegador | [Web](docs/web-desktop.md#servidor-web-independente) | `npm run dev` |
+| Escolher uma pasta e acompanhar o uso pela bandeja | [Electron](docs/web-desktop.md#desktop-electron) | `npm run desktop` |
+| Ordenar perfis por projeto e integrar Codex Desktop, SSH e Orca | [Native para Linux](native/README.md#usar) | `npm run native` |
+
+O Native requer Rust 1.92+, Cargo, compilador C, pkg-config e bibliotecas de desenvolvimento do GTK 3 e WebKitGTK 4.1. Consulte os [requisitos e formatos de pacote](native/README.md#desenvolvimento).
+
+### Perfis e cotas no Linux
+
+![Contas simuladas em ordem de prioridade com saldo de cinco horas e semanal](repo-assets/contas-dark.png)
+
+Em **Contas e cotas**, adicione uma conta ou sincronize os perfis existentes. Abra **Ordenar perfis** para escolher a prioridade de um projeto. O perfil do cliente identifica a janela do Desktop. O perfil do servidor indica quem processa a resposta. Eles podem ser diferentes.
+
+- [Cadastrar perfis isolados](native/README.md#cadastro-independente-de-perfis)
+- [Definir a ordem de prioridade](native/README.md#ordem-de-prioridade)
+- [Configurar servidores SSH](native/README.md#servidores-ssh-no-linux)
+
+<details>
+<summary>Ver agentes ativos e integrações no Native</summary>
+
+![Painel de integrações com agentes simulados, Codex Desktop e Orca](repo-assets/integrations.png)
+
+</details>
+
+## Como funciona
+
+O painel Vue é compartilhado. Cada edição escolhe como enviar comandos ao serviço local.
+
+```mermaid
+flowchart LR
+  Web[Navegador] -->|HTTP local| Node[Serviço Node.js]
+  Electron[Electron] -->|IPC| Node
+  Native[Janela Wry] --> Rust[Serviço Rust]
+  Node -->|JSON-RPC via stdio| Codex[Codex App Server]
+  Rust -->|JSON-RPC via stdio| Codex
 ```
 
-O processo herda o CODEX_HOME do terminal. Confira o perfil com `codex login status`. Para trocar de perfil, finalize as tarefas e encerre o serviço com Ctrl+C antes de iniciar com o novo ambiente. Desconectar encerra o processo local do chat.
+A porta HTTP só é necessária no modo Web. Mantenha o serviço em loopback e use projetos confiáveis. Consulte os [cuidados com perfis, históricos e registros](SECURITY.md).
 
-## Uso
+## Desenvolvimento
 
-- **Visão geral** conta sessões criadas por dia no horário local, nas 100 sessões mais recentes do projeto. As barras indicam consumo, não saldo. O painel atualiza a lista a cada 30 segundos quando visível e consulta limites com cache de um minuto.
-- **Sessões** permite pesquisar com Ctrl+K ou Cmd+K, filtrar por estado e abrir chats. O histórico contém mensagens de texto e avisos, com 20 turnos por página. Não inclui o registro completo de ferramentas.
-- **Nova conversa** abre o compositor quando o Codex local está conectado. O histórico continua no armazenamento oficial. Retomar um chat usa o mesmo identificador. Enter envia e Shift+Enter quebra a linha. A interface consulta as respostas parciais a cada segundo. Use o botão quadrado para solicitar a interrupção de um turno do gateway.
-- **Preferências** guarda a densidade da lista e o alerta de uso no navegador. Ao atingir a cota, aguarde a renovação e confira o resultado anterior antes de continuar. Mensagens não são reenviadas automaticamente, inclusive em caso de timeout.
+| Diretório | Conteúdo |
+| --- | --- |
+| [client/](client/) | Painel Vue, componentes e estilos |
+| [shared/](shared/) | Tipos TypeScript e traduções |
+| [server/](server/) | Servidor HTTP, serviço de conversas e cliente JSON-RPC |
+| [desktop/](desktop/) | Processo principal, ponte IPC e ícones do Electron |
+| [native/](native/) | Serviço Linux, janela Wry, Bridge e adaptador Orca |
+| [tests/](tests/) | Testes do gateway, da interface e das integrações |
 
-## Escopo e segurança do servidor web
+Veja [como validar uma alteração](CONTRIBUTING.md) e o [histórico por edição](CHANGELOG.md).
 
-Use somente em uma máquina pessoal confiável. O serviço escuta exclusivamente em 127.0.0.1 e valida Host, origem e cabeçalhos do navegador. Não há autenticação de usuários do sistema operacional. Outros processos locais podem acessar a API. Não publique a porta nem use proxy ou túnel para expô-la.
-
-O painel não lê auth.json nem grava uma segunda cópia do histórico. O app-server gerencia a autenticação e a persistência. O gateway pede sandbox de leitura, sem rede para comandos e sem aprovações interativas. Isso não impede leituras fora do diretório do projeto nem substitui a revisão de extensões, MCP e permissões do perfil. Use apenas projetos e configurações confiáveis. O próprio Codex pode usar rede para consultar a conta e o modelo.
-
-O filtro de projeto e de conta limita a listagem. Evite controlar a mesma sessão simultaneamente em vários clientes. O serviço não implementa rotação de contas, transferência de chats entre identidades, acesso remoto ou um servidor substituto para o Desktop.
-
-## Verificar
-
-```sh
-npm test
-npm run test:cli
-npx playwright install chromium
-npm run test:ui
-```
-
-O teste da CLI usa um diretório temporário e um servidor local de respostas simuladas. Os testes de interface exigem o painel ativo na porta 4173 e aceitam CHROMIUM=/caminho/do/chromium. O teste de falha de envio intercepta a API no navegador. Nenhum teste requer enviar mensagens pela conta real.
+Distribuído sob a [licença MIT](LICENSE).

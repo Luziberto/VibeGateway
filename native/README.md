@@ -2,6 +2,8 @@
 
 Esta edição usa um serviço Rust com KSNI e uma janela separada em Wry, GTK 3 e WebKitGTK 4.1. O painel Vue é incorporado ao executável da janela. O processo residente fala JSON-RPC via stdio com uma instância dedicada de Codex App Server e não abre porta HTTP. O Electron e o servidor web continuam disponíveis para uso separado.
 
+[← VibeGateway](../README.md) · [Primeiros passos](#usar) · [Perfis](#cadastro-independente-de-perfis) · [Prioridade](#ordem-de-prioridade) · [SSH](#servidores-ssh-no-linux) · [Compilação](#desenvolvimento)
+
 ## Idioma do painel · 0.21
 
 O painel abre em inglês por padrão. Em **Preferences → Language**, escolha English, Português (Brasil) ou Español. A interface muda na hora. Use o botão de salvar preferências no idioma escolhido para manter a seleção ao reabrir o painel.
@@ -22,7 +24,7 @@ Nos testes reais, indique dois IDs de perfil diferentes nas variáveis de ambien
 
 ## Usar
 
-Para Linux x86-64 com glibc 2.39 ou posterior, GTK 3 e WebKitGTK 4.1. A bandeja requer StatusNotifierWatcher. Os alertas usam notify-send. O AppImage usa as mesmas bibliotecas do sistema e requer FUSE para a montagem. Em máquinas sem FUSE, extraia o tar.gz e execute AppRun. Mantenha juntos os três executáveis de usr/bin. No pacote Debian, o comando é vibegateway-native.
+Para Linux x86-64 com glibc 2.39 ou posterior, GTK 3 e WebKitGTK 4.1. A bandeja requer StatusNotifierWatcher. Os alertas usam notify-send. O AppImage usa as mesmas bibliotecas do sistema e requer FUSE para a montagem. Em máquinas sem FUSE, extraia o tar.gz e execute AppRun. Mantenha juntos os quatro executáveis de usr/bin. No pacote Debian, o comando é vibegateway-native.
 
 1. Em **Contas e cotas**, use **Sincronizar perfis** para importar contas e projetos.
 2. Em **Contas e cotas**, arraste os cartões na visualização **Prioridade**. Para personalizar a ordem de um projeto, abra **Ordenar perfis**, escolha o projeto em **Aplicar ordem a** e clique em **Salvar ordem**.
@@ -87,7 +89,7 @@ O painel usa composição por software para reduzir a memória medida nesta máq
 
 Na raiz do repositório, instale as dependências npm com npm ci. Use Rust 1.92 ou superior com Cargo, pkg-config, compilador C, GTK 3 e WebKitGTK 4.1 de desenvolvimento.
 
-- npm run native compila o Vue e os três executáveis em modo release e abre o painel.
+- npm run native compila o Vue e os quatro executáveis em modo release e abre o painel.
 - npm run test:server valida dois clientes consecutivos, o mesmo ID de chat, o bloqueio de instâncias duplicadas e o encerramento do servidor com modelo simulado.
 - npm run test:bridge valida dois turnos e a retomada do chat com a CLI do Desktop e um modelo local simulado, sem usar a conta real.
 - npm run test:native testa o adaptador com uma CLI simulada, depois usa uma compilação de teste para validar o painel, fechar, medir a memória PSS e reabrir na tela de preferências em um perfil XDG temporário. Requer Linux com bandeja ativa.
