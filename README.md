@@ -49,14 +49,14 @@ Enviar uma mensagem pode consumir cota. Para encerrar o servidor, use **Ctrl+C**
 
 ## Edições
 
-| Se você quer… | Edição | Após `npm ci` |
+| Se você quer… | Edição e versão | Como abrir |
 | --- | --- | --- |
-| Gerenciar contas e monitorar agentes no terminal | [CLI para Linux](cli/README.md) | `npm run cli` |
-| Consultar o uso e conversar pelo navegador | [Web](docs/web-desktop.md#servidor-web-independente) | `npm run dev` |
-| Escolher uma pasta e acompanhar o uso pela bandeja | [Electron](docs/web-desktop.md#desktop-electron) | `npm run desktop` |
-| Ordenar perfis por projeto e integrar Codex Desktop, SSH e Orca | [Native para Linux](native/README.md#usar) | `npm run native` |
+| Gerenciar contas e monitorar agentes no terminal | [CLI para Linux 0.3.0](cli/README.md) | `./cli/vibegateway-cli` |
+| Consultar o uso e conversar pelo navegador | [Web 0.1.0](docs/web-desktop.md#servidor-web-independente) | `npm run dev` |
+| Escolher uma pasta e acompanhar o uso pela bandeja | [Electron 0.1.0](docs/web-desktop.md#desktop-electron) | `npm run desktop` |
+| Ordenar perfis por projeto e integrar Codex Desktop, SSH e Orca | [Native para Linux 0.47.0](native/README.md#usar) | `npm run native` |
 
-O Native requer Rust 1.92+, Cargo, compilador C, pkg-config e bibliotecas de desenvolvimento do GTK 3 e WebKitGTK 4.1. Consulte os [requisitos e formatos de pacote](native/README.md#desenvolvimento).
+Execute `npm ci` antes de iniciar uma edição gráfica pelo código-fonte. O Native requer Rust 1.92+, Cargo, compilador C, pkg-config e bibliotecas de desenvolvimento do GTK 3 e WebKitGTK 4.1. Consulte os [requisitos e formatos de pacote](native/README.md#desenvolvimento).
 
 ### Perfis e cotas no Linux
 
@@ -66,6 +66,7 @@ Em **Contas e cotas**, adicione uma conta ou sincronize os perfis existentes. Ab
 
 - [Cadastrar perfis isolados](native/README.md#cadastro-independente-de-perfis)
 - [Definir a ordem de prioridade](native/README.md#ordem-de-prioridade)
+- [Criar uma equipe no Orca com um único prompt](native/README.md#equipes-no-orca--044)
 - [Configurar servidores SSH](native/README.md#servidores-ssh-no-linux)
 
 <details>
@@ -74,6 +75,19 @@ Em **Contas e cotas**, adicione uma conta ou sincronize os perfis existentes. Ab
 ![Painel de integrações com agentes simulados, Codex Desktop e Orca](repo-assets/integrations.png)
 
 </details>
+
+## Orquestração no Orca
+
+Em **Integrações → Orca IDE → Orquestração**, escolha a pasta do projeto e confira como o pedido será distribuído. Você pode manter uma conversa individual, dividir tarefas entre agentes ou acompanhar um objetivo contínuo com revisão e testes.
+
+Na CLI 0.3.0, [instale ou atualize o adaptador do Orca](cli/README.md#orca) para a versão do Native 0.47.0. Com `vibegateway-cli` no PATH, execute estes comandos na pasta do projeto.
+
+```sh
+vibegateway-cli goals preview 'Implemente a API, a interface e os testes'
+vibegateway-cli goals dashboard
+```
+
+A prévia usa a configuração da pasta e não inicia agentes. Antes de iniciar um objetivo, revise o [comando de aceite e os limites de execução](cli/README.md#objetivos-com-bots-nativos-do-orca). O comando roda localmente com as permissões do seu usuário.
 
 ## Como funciona
 
@@ -88,7 +102,7 @@ flowchart LR
   Rust -->|JSON-RPC via stdio| Codex
 ```
 
-A porta HTTP só é necessária no modo Web. Mantenha o serviço em loopback e use projetos confiáveis. Consulte os [cuidados com perfis, históricos e registros](SECURITY.md).
+O modo Web usa uma porta HTTP. No Native, chats com [provedores externos](native/README.md#provedores-de-ia--043) usam uma porta temporária autenticada em loopback. Mantenha o serviço em loopback e use projetos confiáveis. Consulte os [cuidados com perfis, históricos e registros](SECURITY.md).
 
 ## Desenvolvimento
 
@@ -96,10 +110,11 @@ A porta HTTP só é necessária no modo Web. Mantenha o serviço em loopback e u
 | --- | --- |
 | [cli/](cli/) | Menu interativo, consultas JSON e instalação do adaptador Orca |
 | [client/](client/) | Painel Vue, componentes e estilos |
-| [shared/](shared/) | Tipos TypeScript e traduções |
+| [shared/](shared/) | Tipos TypeScript, traduções e catálogo de provedores |
 | [server/](server/) | Servidor HTTP, serviço de conversas e cliente JSON-RPC |
 | [desktop/](desktop/) | Processo principal, ponte IPC e ícones do Electron |
 | [native/](native/) | Serviço Linux, janela Wry, Bridge e adaptador Orca |
+| [third_party/](third_party/freellmapi/README.md) | Origem e licença do catálogo adaptado do FreeLLMAPI |
 | [tests/](tests/) | Testes do gateway, da interface e das integrações |
 
 Veja [como validar uma alteração](CONTRIBUTING.md) e o [histórico por edição](CHANGELOG.md).

@@ -70,3 +70,20 @@ As contas são reservadas por turno. Participantes simultâneos usam identidades
 O controlador exige código de saída zero e a primeira linha `APROVADO` do revisor. Se uma condição falhar, inicia outra rodada com os relatórios e os últimos resultados. Os limites de tempo, turnos e rodadas restringem novos envios. Eles não medem tokens ou valores financeiros. O teste tem limite de 120 segundos. Uma rodada completa usa nove turnos incluindo a síntese se aprovada.
 
 O comando de aceite é executado localmente com as permissões do usuário, fora do sandbox do agente. Use somente projetos e testes confiáveis, de preferência com critérios externos ao diretório editável. Não inclua segredos nos argumentos ou na saída. O objetivo, as orientações e trechos dos relatórios e dos testes são compartilhados com os participantes. O estado e os convites ficam em `$XDG_DATA_HOME/vibegateway-native/orca/goals` ou `~/.local/share/vibegateway-native/orca/goals` e podem conter dados privados.
+
+### Orquestração por projeto · Native 0.47 e CLI 0.3
+
+Abra **Integrações → Orca IDE → Orquestração** e escolha a pasta local. Configure os testes como uma lista de argumentos, por exemplo `["python3","-m","unittest","discover"]`. A configuração fica fora do repositório e vale para a pasta exata e o perfil local do Orca. A CLI usa a pasta atual.
+
+```bash
+vibegateway-cli goals configure --strategy auto --turns 30 --minutes 60 --check python3 -m unittest discover
+vibegateway-cli goals preview 'Implemente a API, interface e testes'
+vibegateway-cli goals preview 'Monitore continuamente as falhas dos testes'
+vibegateway-cli goals dashboard
+```
+
+Em um chat Codex local do Orca, escreva o pedido diretamente. A prévia usa as mesmas regras de texto do chat. `auto` mantém perguntas e mudanças pequenas no chat, usa workers para frentes independentes, sugere squads para três ou mais áreas e seleciona bots para pedidos como “Objetivo contínuo” ou “Implemente continuamente até passar nos testes”. A prévia informa a intenção antes de consultar as contas. As estratégias `individual`, `workers`, `squads` e `bots` ajustam o modo dos pedidos de trabalho. `/multiagent 2 tarefa` mantém a seleção manual. Uma equipe automática pode diminuir ou executar no próprio chat. Um número manual ou um pedido explícito de squads exige o mínimo solicitado.
+
+Os bots Codex ativos reconhecidos pelo nome são VG Coordenação, VG Revisão, VG Pesquisa, VG Arquitetura, VG Desenvolvimento, VG QA e VG Segurança. São obrigatórios os dois primeiros. Para usar nomes próprios, configure o conjunto com `--bot coord=Nome --bot review=Outro` antes de `--check`. Para propor um bot ausente, peça em um chat de bot local que execute `vibegateway-cli goals offer research`, aceite o cartão no Orca e abra o Home. Use bots dedicados quando os projetos precisarem de históricos separados.
+
+`goals start` e **Iniciar com bots** iniciam diretamente um objetivo com bots. O último resumo aprovado da pasta entra na memória do próximo objetivo. Dois objetivos da mesma pasta aguardam sua vez. `--cycles 2 --interval 15` repete uma entrega aprovada depois de 15 minutos. O padrão é um ciclo. Cada ciclo tem seu limite de rodadas. O prazo e os turnos são compartilhados por todos os ciclos. `goals reset` remove a estratégia salva da pasta e preserva o histórico e as execuções já iniciadas. Acompanhe o resultado pelo ID do objetivo. Um recibo de registro indica apenas que o supervisor foi iniciado.

@@ -55,6 +55,12 @@ Cada edição tem numeração própria. As notas do Native de 0.43.0 a 0.46.0 re
 - Cadastro de perfis, prioridade por projeto e integração com Codex Desktop pelo Bridge.
 - Servidores SSH, agentes ativos e recuperação de tarefas do Orca em espera por cota.
 
+## CLI 0.3.0
+
+- `goals configure` salva a estratégia da pasta atual. `goals preview` mostra se o pedido usará um chat individual, agentes em paralelo, equipes ou bots.
+- `goals dashboard` exibe a atividade do projeto. `goals offer` propõe um bot e `goals reset` remove a configuração sem apagar o histórico.
+- Os novos comandos exigem o adaptador do Native 0.47.0. Atualize com `vibegateway-cli orca install` a partir do pacote 0.3.0.
+
 ## CLI 0.2.0
 
 - O comando [`goals`](cli/README.md#objetivos-com-bots-nativos-do-orca) permite iniciar, listar, pausar, orientar e retomar objetivos. Use `goals status ID` para conferir os resultados e o histórico.
