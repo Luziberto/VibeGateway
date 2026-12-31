@@ -12,7 +12,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "\n".join((ROOT/"native/src"/(name+".py")).read_text()
-                   for name in ("library","failover","desktop","orca_recovery","orca","orca_plan","orca_team"))
+                   for name in ("library","failover","desktop","orca_recovery","orca","orca_plan","orca_team","orca_terminal_recovery"))
 # Keep the fixture below Linux’s single-argument limit.
 SOURCE = f"exec(__import__('zlib').decompress({zlib.compress(SOURCE.encode())!r}))"
 FAKE = '''#!/usr/bin/python3
@@ -199,6 +199,42 @@ class OrcaTest(unittest.TestCase):
         self.assertEqual(self.turn(p,t)["profile"],"b")
         self.assertEqual(path.read_text(),original)
         self.assertEqual((self.base/"b/sessions"/path.name).read_text(),original)
+
+    def test_terminal_restart_while_exhausted(self):
+        tid,history,original=self.terminal_fixture()
+        p=self.agent(delay=1,terminal=True)
+        self.rpc(p,12,"account/read")
+        t=self.rpc(p,2,"thread/resume",threadId=tid,cwd=str(self.base))["result"]
+        (self.base/"a/interrupt").touch()
+        for key in "bc":
+            (self.base/key/"empty").touch()
+        self.assertEqual(self.turn(p,t)["profile"],"a")
+        path=self.dir/"orca/waiting/local/terminals"/(tid+".json")
+        for _ in range(150):
+            if path.exists(): break
+            time.sleep(.02)
+        row=json.loads(path.read_text())
+        self.assertEqual(row["turn"],"a-turn")
+        self.assertEqual(row["cwd"],str(self.base))
+        self.assertEqual(path.stat().st_mode & 0o777,0o600)
+        marker="Retomar tarefa após a renovação da cota · "+row["nonce"]
+        params=dict(threadId=tid,input=[dict(type="text",text=marker)])
+        (self.base/"a/empty").touch()
+        q=self.agent(delay=1,terminal=True)
+        self.rpc(q,4,"thread/resume",threadId=tid)
+        self.assertIn("error",self.rpc(q,5,"turn/start",**params))
+        p.kill()
+        p.wait(timeout=5)
+        self.assertEqual(self.rpc(q,6,"turn/start",**params)["result"]["turn"]["status"],"inProgress")
+        self.assertEqual(self.receive(q)["method"],"turn/started")
+        self.assertFalse(select.select([q.stdout],[],[],.4)[0])
+        self.assertTrue(path.exists())
+        (self.base/"b/complete").touch()
+        (self.base/"b/empty").unlink()
+        self.assertEqual(self.receive(q)["params"]["turn"]["status"],"completed")
+        self.assertFalse(path.exists())
+        self.assertIn("error",self.rpc(q,7,"turn/start",**params))
+        self.assertEqual(history.read_text(),original)
 
     def test_workspace_owner_quota(self):
         module={"__name__":"test"}

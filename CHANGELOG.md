@@ -2,6 +2,12 @@
 
 Each edition has its own version number. The Native 0.43.0 through 0.46.0 notes describe milestones included in the 0.47.0 source snapshot. Build artifacts in `release/` stay out of Git.
 
+## Native 0.48.2
+
+- Resume local Orca terminal tasks after all profiles run out of quota, even if the terminal exits. On Linux with systemd, pending tasks can resume in the background at the next user login.
+- The recovery service checks the original thread and interrupted turn before continuing. It leaves newer conversations alone and does not grant interactive approvals.
+- Update the Orca adapter under **Integrations**. The first quota wait enables the user service. See [recovery and cancellation](native/README.md#integrations-and-active-agents--040).
+
 ## Native 0.48.1
 
 - Local Codex terminals launched through the Orca adapter now check Accounts and quotas on every submission. Project priorities take precedence over the global order.

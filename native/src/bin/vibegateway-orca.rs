@@ -50,6 +50,12 @@ fn main() -> std::io::Result<()> {
             .args(["-IB", "-c", concat!("import sys\nsys.argv.pop(0)\n", include_str!("../orca_plan.py"), "\n", include_str!("../orca_goals.py"))])
             .arg(env::current_exe()?).args(&args[1..]).exec());
     }
+    if args == ["--vg-recover-terminals"] {
+        return Err(Command::new("/usr/bin/python3").args(["-IB", "-c", concat!(
+            "__name__ = 'vg_terminal_watch'\n", include_str!("../library.py"), "\n",
+            include_str!("../orca_recovery.py"), "\n", include_str!("../orca_terminal_recovery.py"),
+            "\nrecover_terminals(sys.argv[1])")]).arg(env::current_exe()?).exec());
+    }
     if args == ["--vg-watch-quota"] {
         return Err(Command::new("/usr/bin/python3").args(["-IB", "-c", RECOVERY]).exec());
     }
@@ -57,7 +63,7 @@ fn main() -> std::io::Result<()> {
     let args = if terminal_server { args[1..].to_vec() } else { args };
     let mut cmd = if structured(&args) {
         let mut command = Command::new("/usr/bin/python3");
-        command.args(["-IB", "-c", TRANSPORT, provider_embed::PROVIDERS]).arg(env::current_exe()?).arg(concat!(include_str!("../orca_plan.py"), "\n", include_str!("../orca_team.py")));
+        command.args(["-IB", "-c", TRANSPORT, provider_embed::PROVIDERS]).arg(env::current_exe()?).arg(concat!(include_str!("../orca_plan.py"), "\n", include_str!("../orca_team.py"), "\n", include_str!("../orca_terminal_recovery.py")));
         command.env_remove("VIBEGATEWAY_ORCA_TERMINAL");
         if terminal_server { command.env("VIBEGATEWAY_ORCA_TERMINAL", "1"); }
         command

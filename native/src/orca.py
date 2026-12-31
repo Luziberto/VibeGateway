@@ -33,6 +33,7 @@ class OrcaFailover(Failover):
         self.grace = {}
         self.paused = {}
         self.failed_accounts = {}
+        self.interrupted_turns = {}
         self.directory = INDEX.parent/"orca"/"leases"
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
 
@@ -231,6 +232,8 @@ class OrcaFailover(Failover):
             item = params.get("item") or {}
             if item.get("type")=="agentMessage":
                 team.text = (team.text+"\n"+item.get("text",""))[-6000:]
+        if msg.get("method")=="turn/completed" and quota_error((params.get("turn") or {}).get("error")):
+            self.interrupted_turns[tid] = params["turn"]["id"]
         consumed = super().observe(key, msg)
         if team and team.key==key and msg.get("method")=="turn/completed" and not consumed and tid not in self.handoff:
             team.finish(params["turn"]["status"])
@@ -357,8 +360,11 @@ class OrcaBridge(Desktop):
         self.threads = INDEX.parent/"orca"/"threads"
         self.threads.mkdir(mode=0o700, parents=True, exist_ok=True)
 
+    def pause_path(self, tid):
+        return terminal_path(tid) if self.terminal else self.checkpoint
+
     def save_pause(self, tid, msg):
-        path = self.checkpoint
+        path = self.pause_path(tid)
         if not path or tid in self.client.ephemeral or path.exists():
             return
         try:
@@ -366,9 +372,21 @@ class OrcaBridge(Desktop):
             self.wait_lock = acquire(path.with_suffix(".lock"))
             if not self.wait_lock:
                 return
-            store_wait(path, dict(thread=tid, text=msg["params"]["input"][0]["text"],
-                                  runtime=runtime(), nonce=uuid.uuid4().hex[:12]))
-            start_monitor("--vg-watch-quota")
+            params = msg["params"]
+            row = dict(thread=tid, text=params["input"][0]["text"], runtime=runtime(), nonce=uuid.uuid4().hex)
+            if self.terminal:
+                opts = self.quota.options.get(tid,{})
+                row.update(turn=self.quota.interrupted_turns[tid],
+                           cwd=params.get("cwd") or opts.get("cwd") or os.getcwd(),
+                           options={k:params[k] for k in ("model","effort","serviceTier") if params.get(k)})
+            store_wait(path,row)
+            if self.terminal:
+                try:
+                    enable_terminal_recovery()
+                except (OSError, subprocess.SubprocessError):
+                    start_monitor("--vg-recover-terminals")
+            else:
+                start_monitor("--vg-watch-quota")
         except OSError:
             self.release_wait()  # Keep in-process recovery available.
 
@@ -380,7 +398,7 @@ class OrcaBridge(Desktop):
     def restore_pause(self, msg, tid):
         # Orca owns scheduling. Only attach to its restart turn for this
         # exact session and Codex thread. Never replay the original tools.
-        path = self.checkpoint
+        path = self.pause_path(tid)
         params = msg["params"]
         text = next((i.get("text","") for i in params.get("input",[]) if i.get("type")=="text"),"")
         if not path or not path.exists():
@@ -402,7 +420,7 @@ class OrcaBridge(Desktop):
                 self.release_wait()
                 self.error(msg["id"])
                 return True
-            if not text.startswith((RESTART, RESUME)):
+            if not text.startswith(RESUME if self.terminal else (RESTART, RESUME)):
                 self.forget_pause(tid)
                 return False
             params["input"] = [dict(type="text",text=row["text"],text_elements=[])]
@@ -428,7 +446,7 @@ class OrcaBridge(Desktop):
         return True
 
     def forget_pause(self, tid):
-        path = self.checkpoint
+        path = self.pause_path(tid)
         if path and path.exists():
             with contextlib.suppress(OSError, ValueError):
                 if json.loads(path.read_text()).get("thread")==tid:
