@@ -56,7 +56,7 @@ def team_repo(cwd):
     return str(Path(team_git(cwd,"rev-parse","--path-format=absolute","--git-common-dir")).resolve())
 
 
-def team_launch(folder, cwd, count, trees, stopped, model, effort):
+def team_launch(folder, cwd, count, trees, stopped):
     # Only a one-use ticket appears in argv or in a terminal fallback.
     try:
         cli = ORCA_ROOT/"linux-orca-cli-shim"/"orca"
@@ -72,10 +72,6 @@ def team_launch(folder, cwd, count, trees, stopped, model, effort):
                     if trees else ["agent","launch","--worktree","path:"+root])
             cmd = [str(cli),*args,"--agent","codex","--surface","chat","--prompt",
                    TEAM_MARKER+folder.name+" "+str(i),"--environment","local","--json"]
-            if model:
-                cmd.extend(["--model",model])
-            if effort:
-                cmd.extend(["--effort",effort])
             reply = json.loads(subprocess.run(cmd,cwd=cwd,timeout=90,check=True,
                                                capture_output=True,text=True).stdout)
             result = reply["result"]
@@ -383,9 +379,7 @@ class OrcaTeam:
                 self.folder.mkdir(mode=0o700)
                 self.reserve(self.folder/"owner")
                 store_wait(self.folder/"config",dict(count=self.count,trees=trees,repo=repo,root=str(self.cwd)))
-                defaults = policy_for(GOAL_TICKETS.parent,self.cwd) or self.msg["params"]
-                threading.Thread(target=team_launch,args=(self.folder,self.cwd,self.count,trees,self.stopped,
-                                 defaults.get("model"),defaults.get("effort")),
+                threading.Thread(target=team_launch,args=(self.folder,self.cwd,self.count,trees,self.stopped),
                                  daemon=True).start()
             self.stage = "waiting"
             self.deadline = time.monotonic()+100*self.count+60

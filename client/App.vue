@@ -832,8 +832,8 @@ async function save() {
               <input type="checkbox" v-model="native.alerts" :disabled="!native.notifications"
             /></label>
             <label v-if="wry" class="detail">
-              <div>{{ t('Aquecimento semanal automático') }}
-                <small>{{ t('Verifica todas as contas importadas a cada hora e envia um ping temporário por cota semanal inativa. Consome cota e pode iniciar a janela de 5 horas.') }}</small>
+              <div>{{ t('Aquecimento automático de 5h e semanal') }}
+                <small>{{ t('A cada hora, verifica todas as contas importadas. Envia um ping por cota compartilhada se a janela de 5 horas ou a semanal estiver inativa. Consome cota.') }}</small>
               </div>
               <input type="checkbox" v-model="native.warmup" />
             </label>

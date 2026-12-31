@@ -213,15 +213,15 @@ When launching Desktop through the Gateway, the Bridge checks imported profiles 
 
 Existing folder shortcuts, custom ordering, and SSH links are preserved. Unassigned chats remain unassigned and archived chats stay archived. The next Gateway launch updates references to projects created or removed in other profiles. Launching the app directly does not start the shared Bridge.
 
-### Automatic weekly warm-up (0.23.0)
+### Automatic 5-hour and weekly warm-up
 
-In **Preferences**, enable **Automatic weekly warm-up** and save. This is off by default. The local service checks imported accounts, including hidden profiles, when enabled and hourly while running. Enable background operation to continue checking with the window closed.
+In **Preferences**, enable **Automatic 5-hour and weekly warm-up** and save. This is off by default. The local service checks imported accounts, including hidden profiles, when enabled and hourly while running. Enable background operation to continue checking with the window closed.
 
-The Gateway compares readings eight seconds apart. If weekly usage is zero and the predicted reset moves with query time, it sends a temporary Codex request. This heuristic consumes tokens and may also start the five-hour window. Two more readings check whether the reset time has stabilized.
+The Gateway compares readings eight seconds apart. If either window has zero usage and its predicted reset moves with query time, the Gateway sends a temporary Codex request. Both windows and all profiles sharing the quota use the same ping. This consumes tokens. Two more readings check each reset independently.
 
-`warmup.json` beside `library.json` stores results by quota ID without conversation content. The service reserves the attempt before sending. If it cannot confirm the reset, it waits seven days to avoid repeated charges. Disable the option and save to prevent further requests. Run `python3 -IB tests/warmup.py` for offline checks.
+`warmup.json` beside `library.json` stores results by quota ID without conversation content. Weekly records retain their original keys. Five-hour keys start with `5h:`. The service reserves the attempt before sending. If it cannot confirm the reset, it waits the corresponding five hours or seven days to avoid repeated charges. Disable the option and save to prevent further requests. Run `python3 -IB tests/warmup.py` for offline checks.
 
-In 0.24.0, the first eligible quota tries GPT-5.6 Luna with low effort. If the reset stabilizes and the model replies OK, the service continues with Luna. If the prediction keeps advancing, another check precedes a single GPT-6.3 Astra attempt. Timeouts or inconclusive readings prevent immediate retries. Other quotas use Astra while an inconclusive attempt or fallback is recorded. In `warmup.json`, `model` identifies the latest requested model and `fallback` records whether Astra followed Luna.
+The Gateway checks the local model catalog for each profile. It prefers GPT-5.6 Luna, then GPT-6 Luna, with low reasoning effort. It skips profiles without a listed compatible Luna model and never retries with a higher-tier model. The `model` field records the requested model.
 
 ### Model and performance per local profile (0.25.0)
 
@@ -229,7 +229,7 @@ Under **Accounts and quotas**, open **Model and performance** for an imported pr
 
 The model list comes from the profile’s local catalog. With an inherited model, incompatible options are ignored. If a fixed model rejects inherited effort, the Gateway uses the last supported effort level. Unsupported inherited speed falls back to Standard. Fast can increase usage. The dashboard displays the last accepted parameters per profile during the Bridge session. The server may adjust processing later.
 
-At each switch, the Gateway applies destination preferences to the original client request. They do not affect weekly warm-up or remote SSH profiles.
+At each switch, the Gateway applies destination preferences to the original client request. They do not affect automatic warm-up or remote SSH profiles.
 
 ## AI providers · 0.43
 

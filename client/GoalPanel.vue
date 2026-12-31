@@ -4,7 +4,7 @@ import {t} from './i18n'
 const labels={rounds:'Rodadas',turns:'Turnos',minutes:'Minutos',parallel:'Paralelismo',cycles:'Ciclos',interval:'Intervalo em minutos'} as const
 const modes={auto:'Automático',individual:'Individual',workers:'Workers',squads:'Squads',bots:'Bots'} as const
 const initial=()=>({strategy:'auto',rounds:3,turns:30,minutes:60,parallel:2,cycles:1,interval:0,
-  names:{} as Record<string,string>,model:'gpt-6-luna',effort:'medium',check:[] as string[]})
+  names:{} as Record<string,string>,check:[] as string[]})
 type Goal={id:string,objective:string,status:string,stage:string[],round:number,turns:number,limit:number,accounts:number,
   roles:string[],pending:string[],cycle:number,cycles:number,error?:string,next?:number,deadline:number,memory:Record<string,string>,
   history:{role:string,account:string,status:string,end:number}[]}
@@ -64,9 +64,8 @@ onUnmounted(()=>clearInterval(timer))
         <div class="grid">
           <label>{{t('Estratégia')}}<select v-model="policy.strategy"><option v-for="(name,key) in modes" :key="key" :value="key">{{t(name)}}</option></select></label>
           <label v-for="(name,key) in labels" :key="key">{{t(name)}}<input v-model.number="policy[key]" type="number" :min="key==='interval'?0:1" :max="key==='parallel'?2:undefined"/></label>
-          <label>{{t('Modelo do worker')}}<input v-model.trim="policy.model"/></label>
-          <label>{{t('Esforço')}}<input v-model.trim="policy.effort"/></label>
         </div>
+        <p>{{t('O Orca usa o modelo e o esforço definidos em “Modelo e desempenho” de cada conta.')}}</p>
         <label>{{t('Comando de aceite em JSON')}}<input v-model="check" spellcheck="false" placeholder='["npm","test"]'/></label>
         <p>{{t('O comando roda na sua máquina a cada rodada. Use apenas projetos e testes confiáveis. Os limites valem para todos os ciclos.')}}</p>
         <details><summary>{{t('Bots do Orca')}}</summary>

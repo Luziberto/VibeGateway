@@ -43,7 +43,7 @@ Omit `--device-auth` to sign in through the browser. Without an interactive term
 
 ## Goals with native Orca bots
 
-Install adapter 0.46.0 or later and open new Orca chats. Under **Bots → New bot**, create local Codex bots for the roles you need or reuse existing bots. To reproduce the test setup, choose **GPT-6 Luna** with **Medium** effort for each bot. Home chat history persists, so use dedicated bots for projects that need separate histories. Check names with `vibegateway-cli goals bots`. The coordinator and reviewer must be different bots. Other roles are optional.
+Install adapter 0.46.0 or later and open new Orca chats. Under **Bots → New bot**, create local Codex bots for the roles you need or reuse existing bots. Home chat history persists, so use dedicated bots for projects that need separate histories. Check names with `vibegateway-cli goals bots`. The coordinator and reviewer must be different bots. Other roles are optional.
 
 Start in the root of a local project already open in Orca. Replace the example bot names with yours and choose a trusted acceptance command. Put `--check` last.
 
@@ -56,7 +56,7 @@ vibegateway-cli goals start 'Implement shipping costs and test edge cases' \
   --check python3 -m unittest discover -v
 ```
 
-The command prints the goal ID and starts a background controller. Bots advise the worker. Research and Architecture can run together, as can QA and Security. Development prepares instructions for an independent Codex chat in the original workspace. That worker edits the current folder and receives corrections in subsequent rounds. The worker defaults to `--model gpt-6-luna` and `--effort medium`. Per-account preferences still apply.
+The command prints the goal ID and starts a background controller. Bots advise the worker. Research and Architecture can run together, as can QA and Security. Development prepares instructions for an independent Codex chat in the original workspace. That worker edits the current folder and receives corrections in subsequent rounds. Set the model and reasoning effort in **Model and performance** for each Gateway account. Chats, bots, workers and squads apply the selected account’s compatible preferences on every turn, including retries. Unset fields inherit the client settings. Older project overrides are ignored. The `goals configure` and `goals start` commands no longer accept `--model` or `--effort`.
 
 The controller reserves accounts per turn. Concurrent participants use separate identities. When no account is free, it waits and retries until the deadline. Use `--parallel 1` to run sequentially. Bots have no permanent account assignment. Without the adapter, Orca receives only a temporary task identifier.
 

@@ -92,6 +92,18 @@ class Goals(unittest.TestCase):
             self.flow.step()
             self.assertEqual(list(self.s["pending"]),["research"])
 
+    def test_legacy_settings_do_not_pin_workers(self):
+        legacy=dict(model="old",effort="medium",rounds=5)
+        g.save(g.project_file(self.root,self.root),legacy)
+        self.assertEqual(g.policy_for(self.root,self.root),dict(rounds=5))
+        self.assertEqual(g.validate(legacy),g.validate(dict(rounds=5)))
+        self.s.update(legacy)
+        outcome=dict(kind="chat",sessionId=str(g.uuid.uuid4()))
+        with patch.object(g,"orca",return_value=dict(outcome=outcome)) as launch:
+            self.flow.worker()
+            launch.assert_called_once_with("agent","launch","--agent","codex","--surface","chat",
+                                           "--worktree","path:"+str(self.root))
+
     def test_modes_and_manual_override(self):
         p=g.validate({})
         opts=dict(maximum=8,automatic=False)

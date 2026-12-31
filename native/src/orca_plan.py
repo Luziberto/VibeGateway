@@ -9,16 +9,21 @@ BOT_NAMES = dict(coord="VG Coordenação",research="VG Pesquisa",architecture="V
                  development="VG Desenvolvimento",qa="VG QA",security="VG Segurança",review="VG Revisão")
 STRATEGIES = ("auto","individual","workers","squads","bots")
 LIMITS = dict(rounds=3,turns=30,minutes=60,parallel=2,cycles=1,interval=0)
-DEFAULT_POLICY = dict(strategy="auto",names={},check=[],model="gpt-6-luna",effort="medium",**LIMITS)
+DEFAULT_POLICY = dict(strategy="auto",names={},check=[],**LIMITS)
 
 
 def project_file(base,root):
     return base/"projects"/hashlib.sha256(os.fsencode(Path(root).resolve())).hexdigest()/"policy.json"
 
 
+def project_options(options):
+    # Older project files and panels included per-worker overrides.
+    return {k:v for k,v in options.items() if k not in ("model","effort")}
+
+
 def policy_for(base,root):
     try:
-        return json.loads(project_file(base,root).read_text())
+        return project_options(json.loads(project_file(base,root).read_text()))
     except FileNotFoundError:
         return None
 

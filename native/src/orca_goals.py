@@ -110,8 +110,7 @@ class Workflow:
 
     def worker(self):
         s = self.s
-        outcome = orca("agent","launch","--agent","codex","--surface","chat","--worktree","path:"+s["root"],
-                       "--model",s["model"],"--effort",s["effort"])["outcome"]
+        outcome = orca("agent","launch","--agent","codex","--surface","chat","--worktree","path:"+s["root"])["outcome"]
         if outcome["kind"] not in ("structured","chat"):
             raise ValueError("O worker precisa de um chat Codex local.")
         s["sessions"]["worker"] = str(uuid.UUID(outcome["sessionId"]))
@@ -292,7 +291,7 @@ def recover():
 
 
 def validate(options):
-    p = {**DEFAULT_POLICY,**options}
+    p = {**DEFAULT_POLICY,**project_options(options)}
     if set(p)!=set(DEFAULT_POLICY) or p["strategy"] not in STRATEGIES:
         raise ValueError("Estratégia inválida.")
     for key,maximum in dict(rounds=100,turns=1000,minutes=43200,parallel=2,cycles=100,interval=43200).items():
@@ -304,7 +303,7 @@ def validate(options):
     if not isinstance(names,dict) or names and not {"coord","review"}<=names.keys()<=BOT_NAMES.keys():
         raise ValueError("Informe coord e review ou use o catálogo automático.")
     if not isinstance(p["check"],list) or not all(isinstance(x,str) and x.strip() and "\0" not in x
-            for x in [*names.values(),*p["check"],p["model"],p["effort"]]):
+            for x in [*names.values(),*p["check"]]):
         raise ValueError("Configuração inválida. Use uma lista de argumentos para o aceite.")
     return p
 
@@ -393,8 +392,6 @@ def main():
         p.add_argument("--bot",action="append",metavar="role=name")
         for key in LIMITS:
             p.add_argument("--"+key,type=int)
-        p.add_argument("--model")
-        p.add_argument("--effort")
         p.add_argument("--check",nargs=argparse.REMAINDER)
     for action in ("recover","list","bots","dashboard","from-chat","panel","reset"):
         sub.add_parser(action)
@@ -420,7 +417,7 @@ def main():
             raise ValueError("Já existe um bot com esse nome. Verifique o chat Home.")
         # Orca needs the calling bot's session to display the owner's confirmation card.
         cmd = [str(ORCA/"linux-orca-cli-shim/orca"),"bot","create","--offer","--name",name,
-               "--agent","codex","--model",options["model"],"--effort",options["effort"],
+               "--agent","codex",
                "--purpose",ROLES[args.role].split(".")[0]+".","--json"]
         reply = subprocess.run(cmd,capture_output=True,text=True,timeout=30)
         if reply.returncode or not json.loads(reply.stdout).get("ok"):

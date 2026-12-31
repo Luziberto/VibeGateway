@@ -79,6 +79,7 @@ class Team(unittest.TestCase):
             turn.update(status="failed",error=dict(codexErrorInfo="usageLimitExceeded"))
             send(method="turn/completed",params=dict(threadId=tid,turn=turn))
             continue
+        (home/"settings").write_text(json.dumps([params.get("model"),params.get("effort")]))
         (home/"prompt").write_text(text)
         if "coordenador" in text:
             import time
@@ -185,6 +186,18 @@ finally:
         self.run_team("multiagent auto implementar API e testes")
         self.assertTrue((self.base/"b/prompt").read_text().startswith("Continue a tarefa"))
         self.assertIn("Agente 1",(self.base/"b/original").read_text())
+
+    def test_each_agent_uses_its_account_preferences(self):
+        prefs={}
+        for key,effort in zip("abc",("low","high","medium")):
+            model="model-"+key
+            prefs[key]=dict(model=model,effort=effort)
+            entry=dict(slug=model,visibility="list",supported_reasoning_levels=[dict(effort=effort)])
+            (self.base/key/"models_cache.json").write_text(json.dumps(dict(models=[entry])))
+        (self.dir/"model-preferences.json").write_text(json.dumps(prefs))
+        self.run_team("multiagent 2 Criar endpoint || Testar endpoint")
+        for key,pref in prefs.items():
+            self.assertEqual(json.loads((self.base/key/"settings").read_text()),[pref["model"],pref["effort"]])
 
     def test_orca_picker_manual(self):
         self.run_team("$multiagent 2 Criar endpoint || Testar endpoint")

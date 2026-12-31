@@ -1,26 +1,27 @@
-"""Weekly quota probe. Embedded before library.py, which supplies the official client."""
+"""Weekly and five-hour quota probe. Embedded before library.py, which supplies the official client."""
 WEEK = 7 * 86400
-LUNA = "gpt-5.6-luna"
-ASTRA = "gpt-6.3-astra"
+FIVE_HOURS = 5 * 3600
+BASIC_MODELS = ("gpt-5.6-luna", "gpt-6-luna")
 
-def preferred_model(state):
-    # One trial across all profiles. Keep using Astra after an ambiguous trial.
-    trials = [v for v in state.values() if v.get("model") == LUNA or v.get("fallback")]
-    if any(v.get("status") != "confirmed" or v.get("fallback") for v in trials):
-        return ASTRA
-    return LUNA
+def preferred_model(home):
+    try:
+        models = json.loads((home / "models_cache.json").read_text())["models"]
+        available = {m["slug"] for m in models if m.get("visibility") == "list"
+                     and any(level.get("effort") == "low" for level in m["supported_reasoning_levels"])}
+    except (OSError, ValueError, KeyError, AttributeError, TypeError):
+        return None
+    return next((model for model in BASIC_MODELS if model in available), None)
 
-
-def weekly(row, identity):
+def window(row, identity, duration):
     if not identity or row.get("quotaId") != identity or not row.get("connected") or row.get("stale"):
         return None
-    return next((w for w in row.get("limits", []) if w.get("windowDurationMins")==10080
+    return next((w for w in row.get("limits", []) if w.get("windowDurationMins")==duration // 60
                  and isinstance(w.get("resetsAt"), int)), None)
 
-def floating(row, identity):
-    w = weekly(row, identity)
+def floating(row, identity, duration):
+    w = window(row, identity, duration)
     return (w and w.get("usedPercent")==0 and row.get("at")
-            and abs(w["resetsAt"] - row["at"]/1000 - WEEK) <= 3
+            and abs(w["resetsAt"] - row["at"]/1000 - duration) <= 3
             and all(x.get("usedPercent",100)<100 for x in row["limits"]))
 
 def ping(home, model):
@@ -34,39 +35,40 @@ def ping(home, model):
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         return result.returncode == 0 and result.stdout.strip()==b"OK"
 
-def warm_one(source, identity, enabled, record, model, fallback=False):
+def warm_one(source, identity, durations, enabled, record, model):
     first = account(source)
-    if not floating(first, identity):
+    candidates = [d for d in durations if floating(first, identity, d)]
+    if not candidates:
         return
     time.sleep(8)
     second = account(source)
-    if not floating(second, identity):
+    before = {}
+    for d in candidates:
+        if floating(second, identity, d):
+            reset = window(second, identity, d)["resetsAt"]
+            if reset - window(first, identity, d)["resetsAt"] >= 5:
+                before[d] = reset
+    if not before or not enabled():
         return
-    before = weekly(second, identity)["resetsAt"]
-    if before - weekly(first, identity)["resetsAt"] < 5 or not enabled():
-        return
-    # Reserve before sending. A timeout or a crash may still have used quota.
-    record("pending", int(time.time()) + WEEK, model, fallback)
+    # Reserve all eligible windows atomically before a single shared ping.
+    record({d: ("pending", int(time.time()) + d) for d in before}, model)
     try:
         ok = ping(source[2], model)
     except (OSError, subprocess.TimeoutExpired):
         ok = None
     time.sleep(8)
     first_after = account(source)
-    a = weekly(first_after, identity)
     time.sleep(8)
     second_after = account(source)
-    b = weekly(second_after, identity)
-    if ok and a and b and before <= a["resetsAt"] == b["resetsAt"] < time.time()+WEEK-4:
-        record("confirmed", b["resetsAt"], model, fallback)
-    elif (model == LUNA and ok is not None and floating(first_after, identity)
-          and floating(second_after, identity) and b["resetsAt"] - a["resetsAt"] >= 5):
-        # Recheck again before fallback, including the preference and quota identity.
-        record("unconfirmed", int(time.time()) + WEEK, model, fallback)
-        if enabled():
-            warm_one(source, identity, enabled, record, ASTRA, True)
-    else:
-        record("unconfirmed", int(time.time()) + WEEK, model, fallback)
+    results = {}
+    for d, reset in before.items():
+        a = window(first_after, identity, d)
+        b = window(second_after, identity, d)
+        if ok and a and b and reset <= a["resetsAt"] == b["resetsAt"] < time.time()+d-4:
+            results[d] = ("confirmed", b["resetsAt"])
+        else:
+            results[d] = ("unconfirmed", int(time.time()) + d)
+    record(results, model)
 
 def warmup():
     import fcntl
@@ -90,16 +92,25 @@ def warmup():
             source = known.get(row["id"])
             if not enabled():
                 break
-            if not source or not identity or identity in seen or state.get(identity,{}).get("until",0)>time.time():
+            if not source or not identity or identity in seen:
+                continue
+            # Keep existing weekly records and their cooldowns intact.
+            keys = {WEEK: identity, FIVE_HOURS: "5h:" + identity}
+            due = [d for d, key in keys.items() if state.get(key, {}).get("until", 0) <= time.time()]
+            if not due:
+                continue
+            model = preferred_model(source[2])
+            if not model:
                 continue
             seen.add(identity)
-            def record(status, until, model, fallback):
-                state[identity] = dict(status=status, until=until, at=int(time.time()),
-                                       model=model, fallback=fallback)
+            def record(results, model):
+                for d, (status, until) in results.items():
+                    state[keys[d]] = dict(status=status, until=until, at=int(time.time()),
+                                          model=model)
                 with tempfile.NamedTemporaryFile("w",dir=path.parent,delete=False) as out:
                     json.dump(state,out)
                 os.replace(out.name,path)
             def still_registered():
                 return enabled() and source in list(sources())
             if still_registered():
-                warm_one(source, identity, still_registered, record, preferred_model(state))
+                warm_one(source, identity, due, still_registered, record, model)
