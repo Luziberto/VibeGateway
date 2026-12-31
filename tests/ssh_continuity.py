@@ -7,7 +7,7 @@ rel = Path("vibegateway-native/ssh/debian-local")
 root = Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")/rel
 streaming = "--stream" in sys.argv
 source,target=os.environ["VG_TEST_SOURCE"],os.environ["VG_TEST_TARGET"]
-helpers = "\n".join((src/(n+".py")).read_text() for n in ("library","failover","desktop","ssh_remote"))
+helpers = "\n".join((src/(n+".py")).read_text() for n in ("library","failover","quota_wait","desktop","ssh_remote"))
 controller = (src/"ssh_local.py").read_text()
 # Only the two preflight decisions see a stale reading. The actual turn,
 # provider error, transfer and all subsequent quota queries are live.

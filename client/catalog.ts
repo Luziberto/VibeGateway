@@ -1,7 +1,7 @@
 import { t } from './i18n'
 import type { Snapshot, Limit } from '../shared/types'
 
-export type Account = { label?:string; stale?: boolean; workspaceId?:string; workspaceName?:string; quotaId?:string; at?: number; limits?: Limit[]; id: string; name: string; plan?: string; connected: boolean }
+export type Account = { lastUsed?:number; label?:string; stale?: boolean; workspaceId?:string; workspaceName?:string; quotaId?:string; at?: number; limits?: Limit[]; id: string; name: string; plan?: string; connected: boolean }
 type Project = { id: number; name: string; aliases?: string[]; roots: string[]; accounts: string[] }
 type Chat = {
   id: string; account: string; title: string; project: number | null
@@ -28,6 +28,7 @@ export function overview(library: Catalog): Snapshot {
 type TurnSettings = { model?:string; effort?:string; serviceTier?:string|null }
 export type Routes = {
   lastSettings?: Record<string,TurnSettings>
+  lastUsed?: Record<string,number>
   usage?: Record<string, { at: number; limits: Limit[] }>
   servers?: string[]
   client: string
@@ -67,7 +68,15 @@ export function sharedWith(a:Account,accounts:Account[]) {
 }
 
 export function ordered(accounts:Account[],ids:string[]=[]){
-  const map=new Map(accounts.map(a=>[a.id,a]))
+  const now=Date.now()
+  function usage(a:Account){
+    if(a.stale || a.connected===false)return 101
+    const limits=a.limits?.filter(l=>!l.resetsAt || l.resetsAt*1000>now) || []
+    if(limits.some(l=>l.usedPercent>=100))return 102
+    const used=limits.find(l=>l.windowDurationMins===10080)?.usedPercent
+    return typeof used==='number' && used>=0 && used<100?used:101
+  }
+  const map=new Map([...accounts].sort((a,b)=>usage(a)-usage(b) || (a.lastUsed||0)-(b.lastUsed||0)).map(a=>[a.id,a]))
   return [...new Set([...ids,...map.keys()])].flatMap(k=>map.has(k)?[map.get(k)!]:[])
 }
 

@@ -4,7 +4,7 @@ use std::{io::Write, process::{Command, Stdio}, thread::{self, JoinHandle}};
 
 pub fn controller(op: &str) -> Command {
     // Keep the controller on the workstation. Only short-lived queries run on Debian.
-    let helpers = concat!(include_str!("library.py"), "\n", include_str!("failover.py"),
+    let helpers = concat!(include_str!("library.py"), "\n", include_str!("failover.py"), "\n", include_str!("quota_wait.py"),
                           "\n", include_str!("desktop.py"), "\n", include_str!("ssh_remote.py"));
     let local = include_str!("ssh_local.py").replace("# CENTRAL_DESKTOP",include_str!("ssh_central.py"));
     // Linux limits each argument to 128 KiB. Keep the remote helpers separate.

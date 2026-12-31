@@ -1,4 +1,9 @@
 {
+  "Preferida": ["Preferred", "Preferida"],
+  "Auto": ["Auto", "Auto"],
+  "Todas no automático": ["Set all to automatic", "Todas en automático"],
+  "Perfil inválido ou repetido. Atualize o painel.": ["Invalid or duplicate profile. Refresh the dashboard.", "Perfil no válido o duplicado. Actualiza el panel."],
+  "As preferidas são usadas primeiro, na ordem escolhida. As demais alternam pela maior cota semanal livre. Em caso de empate, quem está há mais tempo sem uso vem primeiro. A troca pode copiar o histórico entre contas.": ["Preferred accounts go first in your chosen order. Other accounts are ranked by remaining weekly quota, with ties going to the least recently used. Switching may copy conversation history between accounts.", "Las preferidas se usan primero en el orden elegido. Las demás se ordenan por cuota semanal disponible. En caso de empate, se prioriza la que lleva más tiempo sin usarse. El cambio puede copiar el historial entre cuentas."],
   "Orquestração": ["Orchestration", "Orquestación"],
   "Escolher projeto": ["Choose project", "Elegir proyecto"],
   "Rodadas": ["Rounds", "Rondas"],

@@ -40,7 +40,9 @@ db.commit()
 mkdirSync(join(central,'managed'),{recursive:true})
 writeFileSync(join(central,'managed/verify-once.json'),JSON.stringify({thread:history,created:Date.now()/1000}))
 symlinkSync(bridge,join(tmp,'ssh'))
-const child=spawn('ssh',['-T','-o','BatchMode=yes',target,`sh -c 'CODEX_REMOTE_PAYLOAD=1; printf VGmarker && exec codex app-server proxy'`],{env,stdio:['pipe','pipe','inherit']})
+// Desktop may pass a bare pinned IP even for a configured user@host.
+const tunnelHost=process.argv.includes('--bare-ip') ? target.split('@').at(-1) : target
+const child=spawn('ssh',['-T','-o','BatchMode=yes',tunnelHost,`sh -c 'CODEX_REMOTE_PAYLOAD=1; printf VGmarker && exec codex app-server proxy'`],{env,stdio:['pipe','pipe','inherit']})
 const timeout=setTimeout(()=>{child.kill();process.exitCode=1},150000)
 try {
   await Promise.race([once(child.stdout,'readable'),once(child,'exit').then(()=>{throw Error('SSH exited')})])
@@ -69,7 +71,7 @@ try {
       ws.send(JSON.stringify({id:seq,method,params}))
     })
   }
-  await call('initialize',{clientInfo:{name:'vibegateway',version:'0.48.2'},capabilities:{experimentalApi:true}})
+  await call('initialize',{clientInfo:{name:'vibegateway',version:'0.48.3'},capabilities:{experimentalApi:true}})
   ws.send(JSON.stringify({method:'initialized'}))
   console.log('initialized')
   const old=await call('thread/read',{threadId:history,includeTurns:false})
@@ -90,7 +92,7 @@ try {
     console.log('synthetic thread',thread.id)
     const code=randomBytes(4).toString('hex')
     for(const [key,text] of [[a,'Responda somente '+code],[b,'Qual foi o código da primeira mensagem? Responda apenas o código.'],[a,'Repita apenas o código da primeira mensagem.']]){
-      order(key===b?[b,a,empty]:null)
+      order(key===b?[empty,b,a]:null)
       answer=''
       const completion=new Promise(r=>done=r)
       await call('turn/start',{threadId:thread.id,input:[{type:'text',text:text+' Sem ferramentas.',text_elements:[]}]})

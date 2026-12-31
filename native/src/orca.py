@@ -137,11 +137,7 @@ class OrcaFailover(Failover):
             json.dumps([r["name"], r.get("workspaceId")]) if "@" in (r.get("name") or "") else r["id"]
         ) for r in rows}
         homes = self.bridge.catalog.homes
-        order = priority(scope, homes, routing_rules())
-        # Native chats favor the writer. Terminals follow the configured order on every turn.
-        if reservation[0] == "turn" and not getattr(self.bridge, "terminal", False):
-            first = self.bridge.live.get(reservation[1])
-            order.sort(key=lambda k: k != first)
+        order = QuotaOrder(scope, homes, rows, self.balances, self.last_used)
         # During recovery even a cached empty account can have regained
         # capacity early. Require a fresh positive report before dispatch.
         recovering = reservation[0] == "turn" and reservation[1] in self.handoff
@@ -161,7 +157,7 @@ class OrcaFailover(Failover):
                 continue
             report = yield key, "account/rateLimits/read", dict(excludeResetCreditDetails=True)
             state = quota_state(report)
-            if state == "available":
+            if state == "available" and not order.defer(key, report):
                 # Profiles in different workspaces can belong to the same user.
                 # Skip aliases reserved by a team before assigning the thread.
                 if "TEAM_ROOT" in globals() and TEAM_ROOT.exists():

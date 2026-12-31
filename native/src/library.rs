@@ -61,8 +61,8 @@ pub fn failover(data: &Value) -> Result<Value> {
     for (scope, ids) in rules.as_object().context("Ordem inválida.")? {
         ensure!(matches!(scope.as_str(), "*" | "unassigned") || scope.starts_with("project:"), "Projeto inválido.");
         let order = ids.as_array().context("Ordem inválida.")?;
-        ensure!(order.len()==known.len() && known.iter().all(|a| order.contains(&a["id"])),
-            "A ordem deve incluir cada perfil uma vez. Atualize o painel.");
+        ensure!(order.iter().enumerate().all(|(i, id)| id.is_string() && !order[..i].contains(id) && known.iter().any(|a| a["id"] == *id)),
+            "Perfil inválido ou repetido. Atualize o painel.");
     }
     fs::create_dir_all(&dir)?;
     let tmp = tempfile::NamedTempFile::new_in(dir)?;

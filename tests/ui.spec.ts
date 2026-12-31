@@ -535,3 +535,37 @@ test('Integrações mostra turnos ativos e acompanha troca de conta',async({page
   await expect(rows.first()).toContainText('Equipe')
   await expect(rows.first()).toContainText('01234567')
 })
+
+test('preferidas e ordem automática por cota semanal',async({page})=>{
+  await page.addInitScript(()=>{
+    let rules:Record<string,string[]>={'*':['a','b','c'],'project:Loja':['b']}
+    const accounts=['Ana','Bia','Caio'].map((name,i)=>({
+      id:'abc'[i],name,connected:true,limits:[
+        {windowDurationMins:300,usedPercent:[1,10,80][i]},
+        {windowDurationMins:10080,usedPercent:[90,40,10][i]}
+      ]
+    }))
+    window.desktop={platform:'wry',async invoke(action,data:any={}){
+      if(action==='state')return {threshold:80,connected:false}
+      if(action==='library')return {accounts,projects:[],chats:[]}
+      if(action==='failover'){
+        if(data.rules)(window as any).savedOrder=rules=data.rules
+        return rules
+      }
+      return {}
+    }}
+  })
+  await page.goto(process.env.VG_TEST_URL||'http://127.0.0.1:4173')
+  await page.locator('nav').getByText('Contas e cotas').click()
+  const list=page.locator('.quota-row .person b')
+  await page.getByRole('button',{name:'Ordenar perfis'}).click()
+  await page.getByText('Todas no automático').click()
+  await page.getByText('Salvar ordem').click()
+  await expect(list).toHaveText(['Caio','Bia','Ana'])
+  const pin=page.getByRole('button',{name:'Preferida Ana',exact:true})
+  await pin.click()
+  await expect(list).toHaveText(['Ana','Caio','Bia'])
+  expect(await page.evaluate(()=>(window as any).savedOrder)).toEqual({'*':['a'],'project:Loja':['b']})
+  await pin.click()
+  await expect(list).toHaveText(['Caio','Bia','Ana'])
+})

@@ -49,7 +49,11 @@ fn managed(args: &[OsString], target: &str) -> bool {
     let Some(command) = command.to_str() else {
         return false;
     };
-    (host == "debian-local" || host == target)
+    // Desktop also emits a bare IP when its SSH connection omits User.
+    let pinned_ip = target.rsplit_once('@').is_some_and(|(_, addr)| {
+        addr.parse::<std::net::IpAddr>().is_ok() && host == addr
+    });
+    (host == "debian-local" || host == target || pinned_ip)
         && !opts.iter().any(|s| s == "-p" || s == "-J" || s == "-F")
         && opts.iter().any(|s| s == "BatchMode=yes")
         && command.starts_with("sh -c ")
@@ -58,6 +62,24 @@ fn managed(args: &[OsString], target: &str) -> bool {
         && (probe(command)
             || (opts.first().is_some_and(|s| s == "-T")
                 && command.ends_with(" && exec codex app-server proxy'")))
+}
+
+fn verify_target(output: std::process::Output, target: &str) -> Result<()> {
+    ensure!(
+        output.status.success() && matches_target(&String::from_utf8(output.stdout)?, target),
+        "Destino SSH alterado. Reative a integração."
+    );
+    Ok(())
+}
+
+fn matches_target(config: &str, target: &str) -> bool {
+    let field = |key: &str| {
+        config
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap_or("")
+    };
+    field("port ") == "22" && target == format!("{}@{}", field("user "), field("hostname "))
 }
 
 pub fn run(args: Vec<OsString>) -> Result<()> {
@@ -72,20 +94,14 @@ pub fn run(args: Vec<OsString>) -> Result<()> {
         return Err(Command::new("/usr/bin/ssh").args(args).exec().into());
     }
     // The forwarding tunnel and the controller must reach the same machine.
-    let config = Command::new("/usr/bin/ssh")
-        .args(["-G", "-T", "debian-local"])
+    verify_target(Command::new("/usr/bin/ssh").args(["-G", "-T", "debian-local"]).output()?, &target)?;
+    // Resolve the actual tunnel too, including user/port overrides. Never
+    // supply the remote command to this local configuration query.
+    let tunnel = Command::new("/usr/bin/ssh")
+        .arg("-G")
+        .args(&args[..args.len() - 1])
         .output()?;
-    let config = String::from_utf8(config.stdout)?;
-    let field = |key: &str| {
-        config
-            .lines()
-            .find_map(|line| line.strip_prefix(key))
-            .unwrap_or("")
-    };
-    ensure!(
-        field("port ") == "22" && target == format!("{}@{}", field("user "), field("hostname ")),
-        "Destino SSH alterado. Reative a integração."
-    );
+    verify_target(tunnel, &target)?;
     // Desktop probes the CLI before opening the WebSocket. Some reconnects
     // skip the probe, so both paths share the same idempotent installer.
     let probing = probe(args.last().unwrap().to_str().unwrap());
@@ -194,4 +210,24 @@ fn only_managed_debian_proxy() {
     args[3] = "debian-local".into();
     args[4] = "exec codex app-server proxy".into();
     assert!(!managed(&args, "user@host"));
+}
+
+#[test]
+fn desktop_ip_requires_pinned_destination() {
+    let pin = "user@192.0.2.10";
+    let mut args = ["-T", "-o", "BatchMode=yes", "192.0.2.10",
+        "sh -c 'CODEX_REMOTE_PAYLOAD=1; printf x && exec codex app-server proxy'"]
+        .map(OsString::from);
+    assert!(managed(&args, pin));
+    args[4] = "sh -c 'CODEX_REMOTE_PAYLOAD=1; printf x; command -v codex >/dev/null 2>&1 || exit 86; codex --version || exit 87'".into();
+    assert!(managed(&args, pin));
+    args[3] = "192.0.2.11".into();
+    assert!(!managed(&args, pin));
+    args[3] = "other@192.0.2.10".into();
+    assert!(!managed(&args, pin));
+    let valid = "user user\nhostname 192.0.2.10\nport 22\n";
+    assert!(matches_target(valid, pin));
+    assert!(!matches_target(&valid.replace("user user", "user other"), pin));
+    assert!(!matches_target(&valid.replace("port 22", "port 2222"), pin));
+    assert!(!matches_target(&valid.replace(".10", ".11"), pin));
 }

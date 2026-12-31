@@ -12,7 +12,7 @@ import uuid
 
 src = Path(__file__).resolve().parents[1]/"native/src"
 module = {"__name__": "bridge"}
-exec((src/"library.py").read_text() + "\n" + (src/"failover.py").read_text() + "\n" + (src/"desktop.py").read_text(), module)
+exec((src/"library.py").read_text() + "\n" + (src/"failover.py").read_text() + "\n" + (src/"quota_wait.py").read_text() + "\n" + (src/"desktop.py").read_text(), module)
 
 
 class DesktopTest(unittest.TestCase):
@@ -160,6 +160,89 @@ class DesktopTest(unittest.TestCase):
                 self.assertEqual(snapshot()["project-order"],["remote"])
                 self.assertEqual(set(snapshot()["thread-project-assignments"]),{"external"})
 
+    def test_restart_saved_turn(self):
+        tid=str(uuid.uuid4())
+        q=self.bridge.quota
+        q.startup()
+        q.options[tid]=dict(cwd="/work/a",config={"secret":"never save"})
+        q.anchors[tid]="last"
+        msg=dict(id=7,method="turn/start",params=dict(threadId=tid,input=[dict(type="text",text="continue")],toolOutput="private"))
+        q.advance(q.pause("a",msg))
+        path=q.directory/(tid+".json")
+        self.assertEqual(path.stat().st_mode & 0o777,0o600)
+        self.assertNotIn("private",path.read_text())
+        self.assertNotIn("never save",path.read_text())
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.bridge.outgoing(dict(id=3,method="thread/unsubscribe",params=dict(threadId=tid)))
+        self.assertTrue(path.exists())
+        contender=module["Desktop"](self.bridge.profiles,"a")
+        contender.quota.startup()
+        self.assertFalse(contender.quota.paused)
+        self.bridge.close()
+        b=module["Desktop"](self.bridge.profiles,"b")
+        self.addCleanup(b.close)
+        q=b.quota
+        streams={k:io.StringIO() for k in ("a","b")}
+        b.server=streams.__getitem__
+        q.startup()
+        self.assertIn(tid,q.paused)
+        q.expire()
+        def reply(method, result):
+            (key,rid),=q.waiting
+            self.assertEqual(json.loads(streams[key].getvalue().splitlines()[-1])["method"],method)
+            b.incoming(key,dict(id=rid,result=result))
+        reply("thread/read",dict(thread=dict(id=tid,path="/path")))
+        reply("thread/turns/list",dict(data=[dict(id="last")]))
+        reply("thread/resume",dict(thread=dict(id=tid)))
+        reply("account/rateLimits/read",dict(rateLimits=dict(primary=dict(usedPercent=100))))
+        reply("account/rateLimits/read",dict(rateLimits=dict(primary=dict(usedPercent=100))))
+        self.assertIn(tid,q.paused)
+        self.assertTrue(path.exists())
+        _,source,retry=q.paused[tid]
+        q.paused[tid]=(0,source,retry)
+        q.expire()
+        reply("account/rateLimits/read",dict(rateLimits=dict(primary=dict(usedPercent=10))))
+        sent=json.loads(streams["a"].getvalue().splitlines()[-1])
+        self.assertEqual(sent["params"]["input"],msg["params"]["input"])
+        self.assertNotEqual(sent["id"],7)
+        self.assertTrue(path.exists())
+        b.incoming("a",dict(id=sent["id"],result=dict(turn=dict(id="new"))))
+        self.assertFalse(path.exists() or q.locks or q.paused or b.requests)
+        q.expire()
+        self.assertEqual(streams["a"].getvalue().count('"turn/start"'),1)
+
+    def test_wait_cancel_stale_and_ephemeral(self):
+        for case in ("stop","archive","stale","ephemeral"):
+            tid=str(uuid.uuid4())
+            b=module["Desktop"](self.bridge.profiles,"a")
+            q=b.quota
+            q.startup()
+            if case=="ephemeral":
+                b.client.ephemeral.add(tid)
+            q.anchors[tid]="first"
+            q.advance(q.pause("a",dict(id=1,params=dict(threadId=tid,input=[]))))
+            path=q.directory/(tid+".json")
+            b.close()
+            if case=="ephemeral":
+                self.assertFalse(path.exists())
+                continue
+            b=module["Desktop"](self.bridge.profiles,"a")
+            b.server=lambda key:io.StringIO()
+            q=b.quota
+            q.startup()
+            self.assertIn(tid,q.paused)
+            with contextlib.redirect_stdout(io.StringIO()):
+                if case=="stale":
+                    q.expire()
+                    for result in (dict(thread=dict(id=tid)),dict(data=[dict(id="changed")])):
+                        (key,rid),=q.waiting
+                        q.observe(key,dict(id=rid,result=result))
+                else:
+                    method="thread/archive" if case=="archive" else "turn/interrupt"
+                    b.outgoing(dict(method=method,id=8,params=dict(threadId=tid)))
+            self.assertFalse(path.exists() or q.locks or q.paused or q.pending)
+            b.close()
+
     def test_pages(self):
         self.assertEqual(len(self.cat.projects),1)
         self.assertEqual(len(self.cat.listing("project/read",dict(projectId="a"))["project"]["roots"]),2)
@@ -179,6 +262,39 @@ class DesktopTest(unittest.TestCase):
         dest.write_text("new")
         self.cat.restore("bbackup")
         self.assertEqual(dest.read_text(),"new")
+
+    def test_weekly_rotation_and_preferences(self):
+        quota = self.bridge.quota
+        keys = list("abcdef")
+        self.cat.homes.update({k:self.cat.homes["a"] for k in keys[2:]})
+        weekly = dict(windowDurationMins=10080, usedPercent=20)
+        module["INDEX"].write_text(json.dumps(dict(accounts=[dict(id=k,limits=[weekly]) for k in keys])))
+        self.bridge.server = lambda key: io.StringIO()
+        sequence = []
+        for i in range(12):
+            checks = quota.candidates("unassigned")
+            key = next(checks)[0]
+            self.assertEqual(checks.send(dict(rateLimits=dict(secondary=weekly))), (key,None,None))
+            quota.forward(key,dict(id=i,method="turn/start",params=dict(threadId="achat")))
+            sequence.append(key)
+        self.assertEqual(sequence, keys*2)
+        policy = module["INDEX"].with_name("failover.json")
+        policy.write_text(json.dumps({"*":["f","d"],"project:Auto":[]}))
+        checks = quota.candidates("unassigned")
+        self.assertEqual(next(checks)[0],"f")
+        self.assertEqual(checks.send(dict(rateLimits=dict(primary=dict(usedPercent=100))))[0],"d")
+        self.assertEqual(next(quota.candidates("project:Auto"))[0],"a")
+
+    def test_live_balance_can_change_weekly_leader(self):
+        def week(used):
+            return dict(windowDurationMins=10080, usedPercent=used)
+        rows = [dict(id="a",limits=[week(35)]),dict(id="b",limits=[week(5)])]
+        module["INDEX"].write_text(json.dumps(dict(accounts=rows)))
+        checks = self.bridge.quota.candidates("unassigned")
+        self.assertEqual(next(checks)[0],"b")
+        self.assertEqual(checks.send(dict(rateLimits=dict(primary=week(60))))[0],"a")
+        self.assertEqual(checks.send(dict(rateLimits=dict(secondary=week(35)))),("a",None,None))
+        self.assertEqual(next(self.bridge.quota.candidates("unassigned"))[0],"a")
 
     def test_routing(self):
         b = self.bridge
@@ -461,8 +577,17 @@ class DesktopTest(unittest.TestCase):
             for key in ("a","b"):
                 req=json.loads(streams[key].getvalue())
                 self.bridge.incoming(key,dict(id=req["id"],result=dict(rateLimits=dict(primary=dict(usedPercent=100)))))
-        self.assertIn("error",json.loads(out.getvalue()))
-        self.assertFalse(self.bridge.quota.busy)
+        self.assertFalse(out.getvalue())
+        q=self.bridge.quota
+        self.assertFalse(q.busy)
+        self.assertIn("achat",q.paused)
+        with contextlib.redirect_stdout(io.StringIO()) as cancelled:
+            self.bridge.outgoing(dict(id=45,method="turn/interrupt",params=dict(threadId="achat")))
+        events=list(map(json.loads,cancelled.getvalue().splitlines()))
+        self.assertEqual([e["id"] for e in events],[44,45])
+        self.assertIn("error",events[0])
+        self.assertFalse(q.paused or q.delays)
+        self.assertNotIn("do not send",streams["a"].getvalue()+streams["b"].getvalue())
 
     def test_return_only_extends_an_unchanged_prefix(self):
         tid=str(uuid.uuid4())
@@ -528,7 +653,48 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual(events[1]["params"]["turn"]["status"],"failed")
         self.assertFalse(q.handoff or q.retries)
 
-    def test_terminal_quota_failure_continues_once(self):
+    def test_desktop_two_credit_failures_then_third_account_completes(self):
+        b = self.bridge
+        q = b.quota
+        tid = "achat"
+        self.cat.homes["c"] = self.cat.homes["a"].parent/"c"
+        self.cat.homes["c"].mkdir()
+        streams = {k:io.StringIO() for k in "abc"}
+        b.server = streams.__getitem__
+        q.can_receive = lambda *_: True
+        q.copy_history = lambda src,dst,path,thread: dst/"history"
+        b.live[tid] = "a"
+        q.forward("a",dict(id=1,method="turn/start",params=dict(threadId=tid,input=["original"])))
+        def last(key):
+            return json.loads(streams[key].getvalue().splitlines()[-1])
+        def reply(key,method,**result):
+            req = last(key)
+            self.assertEqual(req["method"],method)
+            q.observe(key,dict(id=req["id"],result=result))
+        def finished(key,status,**kwargs):
+            turn = dict(id="turn-"+key,status=status,**kwargs)
+            hidden = q.observe(key,dict(method="turn/completed",params=dict(threadId=tid,turn=turn)))
+            self.assertEqual(turn["id"],"turn-a")
+            return hidden
+        for src,dst,message in [
+                ("a","b","Your workspace is out of credits. Ask your workspace owner to refill in order to continue."),
+                ("b","c","Your workspace is out of credits. Add credits to continue.")]:
+            reply(src,"turn/start",turn=dict(id="turn-"+src))
+            self.assertTrue(finished(src,"failed",error=dict(message=message)))
+            # Even if the old account reports spare quota, never revisit it during this scan.
+            reply(dst,"account/rateLimits/read",rateLimits=dict(primary=dict(usedPercent=10)))
+            reply(src,"thread/read",thread=dict(id=tid,path="/history"))
+            reply(dst,"account/read",userId=dst,account=dict(type="chatgpt"))
+            reply(src,"thread/unsubscribe",status="unsubscribed")
+            reply(dst,"thread/resume",thread=dict(id=tid,path=str(self.cat.homes[dst]/"history")))
+            self.assertNotIn("original",str(last(dst)["params"]["input"]))
+        reply("c","turn/start",turn=dict(id="turn-c"))
+        self.assertFalse(finished("c","completed"))
+        self.assertEqual(b.live[tid],"c")
+        self.assertFalse(q.active or q.handoff or q.rejected or q.retries or q.waiting)
+        self.assertTrue(module["quota_error"](dict(codex_error_info="usage_limit_exceeded")))
+
+    def test_terminal_quota_failure_retries_each_distinct_failure(self):
         b = self.bridge
         streams = {k:io.StringIO() for k in ("a","b")}
         b.server = streams.__getitem__
@@ -557,7 +723,8 @@ class DesktopTest(unittest.TestCase):
         q.observe("b",dict(id=retry["id"],result=dict(turn=dict(id="second"))))
         event["params"]["turn"]["id"] = "second"
         q.observe("b",event)
-        self.assertEqual(len(scheduled),1)
+        self.assertEqual(len(scheduled),2)
+        self.assertEqual(q.handoff["achat"]["turn"]["id"],"first")
 
 if __name__ == "__main__":
     unittest.main()

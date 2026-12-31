@@ -99,10 +99,12 @@ async function remove(){
   }catch(e){removalError.value=translatedError(e instanceof Error?e.message:String(e))}
   finally{removing.value=false}
 }
+const preferred=ref<string[]>([])
 const priority=ref<string[]>([]), query=ref(''), sort=ref('priority')
 const liveCatalog=computed(()=>({...props.catalog,accounts:props.catalog.accounts.map(a=>{
   const u=props.routes?.usage?.[a.id]
-  return u && u.at>(a.at||0)?{...a,...u,connected:true,stale:false}:a
+  const lastUsed=props.routes?.lastUsed?.[a.id]
+  return u && u.at>=(a.at||0)?{...a,...u,lastUsed,connected:true,stale:false}:{...a,lastUsed}
 })}))
 const online=computed(()=>props.ready?props.routes?.servers||[]:[])
 const last=computed(()=>Object.values(props.routes?.projects||{}).sort((a,b)=>b.at-a.at)[0])
@@ -162,7 +164,10 @@ function reorder(id:string,to:number){
   const visibleIds=new Set(ids)
   let cursor=0
   const next=priority.value.map(key=>visibleIds.has(key)?ids[cursor++]:key)
-  void orderPanel.value?.saveDefault(next)
+  void orderPanel.value?.saveDefault(next.filter(key=>key===id || preferred.value.includes(key)))
+}
+function togglePreferred(id:string){
+  void orderPanel.value?.saveDefault(preferred.value.includes(id)?preferred.value.filter(k=>k!==id):[...preferred.value,id])
 }
 function begin(e:PointerEvent,row:Row){
   if(!enabled.value || !row.key || !e.isPrimary || e.button!==0 || drag.value)return
@@ -336,7 +341,7 @@ onUnmounted(() => {
       <div class="tools">
         <h2>{{ t('Contas do Codex') }} <span class="counter">{{visible.length}}</span></h2>
         <button class="outline" :disabled="busy" @click="poll('refresh')"><RefreshCw :class="{spin:busy}"/>{{ t('Atualizar') }}</button>
-        <Failover ref="orderPanel" v-if="visiblePage" :catalog="liveCatalog" @order="priority=$event"/>
+        <Failover ref="orderPanel" v-if="visiblePage" :catalog="liveCatalog" @order="(ids,pins)=>{priority=ids;preferred=pins}"/>
         <div class="login-actions">
           <VSelect compact v-model="loginMethod" :aria-label="t('Método de login')" :disabled="busy">
             <option value="desktop">{{t('Aplicativo oficial')}}</option>
@@ -389,6 +394,7 @@ onUnmounted(() => {
           <div class="details">
             <div class="roles">
               <b><AccountName :id="row.key" :label="row.label" :name="row.name"/></b>
+              <button v-if="row.key && position(row) && orderPanel?.loaded" class="preference" :disabled="!orderPanel.ready" :aria-pressed="preferred.includes(row.key)" :aria-label="t('Preferida')+' '+labelOf(row)" @click="togglePreferred(row.key)">{{preferred.includes(row.key)?t('Preferida'):t('Auto')}}</button>
               <span v-if="ready && row.key && routes?.client===row.key">{{ t('Cliente') }}</span>
               <span v-if="row.key && online.includes(row.key)" class="serv">{{ t('Servidor') }}</span>
               <span v-else-if="row.key && !server && ready && last?.profile===row.key">{{ t('Último envio') }}</span>
@@ -480,6 +486,7 @@ small,.hide{color:var(--muted)}small{display:block;margin-top:5px}
 .meta{display:flex;flex-wrap:wrap;gap:2px 8px}
 .meta>span+span{border-left:1px solid var(--line);padding-left:8px}
 .quota-row small{margin-top:3px}
+.preference{font-size:11px;border-radius:5px;padding:3px 6px;background:var(--soft);color:inherit;border:1px solid var(--line)}.preference[aria-pressed=true]{background:var(--purple);color:white}
 .roles>span{font-size:11px;border-radius:5px;padding:3px 6px;background:#7654ec15;color:var(--purple)}.roles .serv{background:#0d9d8421;color:#119477}
 .bars{gap:22px}.meter{flex:1;font-size:12px}.meter>div:first-child{display:flex;justify-content:space-between;gap:6px}.track{height:6px;border-radius:6px;background:var(--line);margin-top:4px;overflow:hidden}.track i{display:block;height:100%;border-radius:inherit}
 small,.hide{font-size:11px}.hide:hover{color:var(--purple);text-decoration:underline}.row-end{text-align:right;display:flex;gap:7px;justify-content:flex-end;align-items:center}

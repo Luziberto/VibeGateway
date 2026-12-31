@@ -7,7 +7,7 @@ src = Path(__file__).resolve().parents[1]/"native/src"
 with tempfile.TemporaryDirectory() as tmp:
     os.environ["XDG_DATA_HOME"] = tmp
     scope = {"__name__":"helpers"}
-    for name in ("library","failover","desktop","ssh_remote","ssh_local"):
+    for name in ("library","failover","quota_wait","desktop","ssh_remote","ssh_local"):
         script = (src/(name+".py")).read_text()
         if name=="ssh_local":
             script = script.rsplit("\ntry:\n    main()",1)[0]
@@ -119,3 +119,103 @@ with tempfile.TemporaryDirectory() as tmp:
     (data/"failover.json").write_text(json.dumps({"*":["a","b"]}))
     assert first("project:Loja")=="a" and first("unassigned")=="a"
     print("Managed project aliases, host isolation, nested roots and live priority reset OK")
+
+    # An exhausted replacement can still be reported as available by the
+    # preflight. Skip every failed bucket for this turn, including aliases.
+    homes = {k:Path(k) for k in ("a","b","alias","c")}
+    q.bridge.catalog.homes = homes
+    (data/"library.json").write_text(json.dumps(dict(accounts=[
+        dict(id=k,quotaId="a" if k=="alias" else k) for k in homes])))
+    assert q.repeat_handoff and q.repeat_rejection
+    def candidate(tid, failed):
+        checks=q.candidates("unassigned",failed,reservation=("turn",tid))
+        return next(checks,(None,))[0]
+    assert candidate("first","a")=="b"
+    assert candidate("first","b")=="c"
+    assert candidate("parallel",None)=="a"
+    assert candidate("first","c") is None
+    assert candidate("first",None)=="a"
+    print("Managed consecutive quota errors, alias exclusion and turn isolation OK")
+
+    import io, contextlib
+    from unittest.mock import patch
+    q.bridge.server = {k:io.StringIO() for k in homes}.__getitem__
+    q.bridge.requests = {}
+    q.bridge.accepted = lambda *args: None
+    def interrupt_quota(tid):
+        q.active["a",tid,"first"] = (dict(id=1,params=dict(threadId=tid,input=["original"])),False)
+        assert q.observe("a",dict(method="turn/completed",params=dict(threadId=tid,turn=dict(
+            id="first",status="failed",error=dict(codexErrorInfo="usageLimitExceeded")))))
+    def limits(used):
+        (key,rid),=q.waiting
+        q.observe(key,dict(id=rid,result=dict(rateLimits=dict(primary=dict(usedPercent=used)))))
+        return key
+    with patch("time.monotonic",return_value=100) as clock:
+        interrupt_quota("recover")
+        assert limits(100)=="b" and limits(100)=="c"
+        assert q.paused["recover"][0]==110 and not q.busy
+        q.expire()
+        assert not q.waiting
+        clock.return_value=110
+        q.expire()
+        assert limits(100)=="a" and limits(100)=="b" and limits(100)=="c"
+        assert q.paused["recover"][0]==130
+        clock.return_value=130
+        q.expire()
+        assert limits(12)=="a"
+        sent=json.loads(q.bridge.server("a").getvalue().splitlines()[-1])
+        assert sent["method"]=="turn/start" and "original" not in str(sent["params"]["input"])
+        assert q.observe("a",dict(id=sent["id"],result=dict(turn=dict(id="second"))))
+        event=dict(method="turn/completed",params=dict(threadId="recover",turn=dict(id="second",status="completed")))
+        assert not q.observe("a",event) and event["params"]["turn"]["id"]=="first"
+        assert not (q.paused or q.delays or q.handoff or q.retries)
+        for during_scan in (False, True):
+            interrupt_quota("stop")
+            limits(100)
+            limits(100)
+            if during_scan:
+                clock.return_value+=11
+                q.expire()
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                assert q.handle_wait(dict(id=9,method="turn/interrupt",params=dict(turnId="first")),"stop")
+                if during_scan:
+                    limits(5)
+            assert '"interrupted"' in out.getvalue()
+            assert not (q.paused or q.delays or q.handoff or q.retries or q.busy or q.waiting)
+    print("SSH quota pause, backoff, recovery on original account and cancellation OK")
+
+    # A private SSH wait is bound to the pinned host, independent of the
+    # Desktop queue. A second process may only recover it after the owner exits.
+    import uuid
+    bridge = SimpleNamespace(shared_history=True,primary="a",catalog=scope["SharedCatalog"](
+        [(k,k,Path(k)) for k in homes],"a"),client=SimpleNamespace(ephemeral=set(),enabled=False),
+        server=q.bridge.server, requests={})
+    owner=scope["SharedQuota"](bridge)
+    owner.startup()
+    tid=str(uuid.uuid4())
+    owner.active["a",tid,"persisted"]=(dict(id=6,params=dict(threadId=tid,input=["secret input"])),False)
+    owner.partial["a",tid,"persisted"]=dict(id="item",text="123")
+    owner.observe("a",dict(method="turn/completed",params=dict(threadId=tid,turn=dict(
+        id="persisted",status="failed",error=dict(codexErrorInfo="usageLimitExceeded")))))
+    while owner.waiting:
+        (key,rid),=owner.waiting
+        owner.observe(key,dict(id=rid,result=dict(rateLimits=dict(primary=dict(usedPercent=100)))))
+    saved=owner.directory/(tid+".json")
+    assert saved.is_file() and "secret input" not in saved.read_text()
+    assert "123" in saved.read_text() and json.loads(saved.read_text())["anchor"]=="persisted"
+    owner.release(tid)
+    (central/"managed-target").write_text("user@another")
+    other=scope["SharedQuota"](bridge)
+    other.startup()
+    assert not other.paused
+    (central/"managed-target").write_text("user@host")
+    restored=scope["SharedQuota"](bridge)
+    restored.startup()
+    assert tid in restored.paused
+    restored.expire()
+    (key,rid),=restored.waiting
+    with contextlib.redirect_stdout(io.StringIO()):
+        restored.handle_wait(dict(id=8,method="turn/interrupt",params=dict(threadId=tid)),tid)
+        restored.observe(key,dict(id=rid,result=dict(thread=dict(id=tid))))
+    assert not (saved.exists() or restored.locks or restored.waiting or restored.paused or restored.busy)
+    print("SSH durable continuation, host separation and cancel during restore OK")

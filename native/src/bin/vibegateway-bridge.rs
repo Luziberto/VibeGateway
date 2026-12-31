@@ -72,6 +72,7 @@ const TRANSPORT: &str = concat!(
     include_str!("../library.py"),
     "\n",
     include_str!("../failover.py"),
+    "\n", include_str!("../quota_wait.py"),
     "\n",
     include_str!("../desktop.py")
 );

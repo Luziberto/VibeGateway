@@ -7,7 +7,7 @@ import {ArrowUpDown,X} from '@lucide/vue'
 import {ordered,type Catalog} from './catalog'
 import PriorityList from './PriorityList.vue'
 const props=defineProps<{catalog:Catalog}>()
-const emit=defineEmits<{order:[ids:string[]]}>()
+const emit=defineEmits<{order:[ids:string[],preferred:string[]]}>()
 const scope=ref('*'),status=ref(''),ready=ref(false)
 const loaded=ref(false)
 const editor=ref<HTMLDialogElement>()
@@ -23,10 +23,13 @@ const projects=computed(()=>{
   }
   return Array.from(roots,([name,roots])=>({name,roots}))
 })
-function order(key:string) {
-  return ordered(props.catalog.accounts,[...(rules.value[key]||[]),...(rules.value['*']||[])])
+function preferred(key:string){
+  return rules.value[key] ?? rules.value['*'] ?? []
 }
-watch(()=>[props.catalog.accounts,rules.value],()=>emit('order',order('*').map(a=>a.id)),{immediate:true})
+watch(()=>[props.catalog.accounts,rules.value],()=>{
+  const pins=preferred('*')
+  emit('order',ordered(props.catalog.accounts,pins).map(a=>a.id),pins)
+},{immediate:true})
 async function openOrder(){
   try{
     const rows=await window.desktop!.invoke('failoverProjects')
@@ -36,14 +39,14 @@ async function openOrder(){
 }
 function edit(key:string){
   scope.value=key
-  draft.value=order(key).map(a=>a.id)
+  draft.value=[...preferred(key)]
   status.value=''
   if(!editor.value?.open)editor.value?.showModal()
 }
 async function sync(save=false,reset=false){
   ready.value=false
   try{
-    const next=Object.fromEntries(Object.keys(rules.value).map(k=>[k,order(k).map(a=>a.id)]))
+    const next={...rules.value}
     if(reset)delete next[scope.value]
     else if(save)next[scope.value]=draft.value
     const raw=await window.desktop!.invoke('failover',save?{rules:next}:{})||{}
@@ -51,7 +54,8 @@ async function sync(save=false,reset=false){
     for(const field of Object.keys(raw)){
       const key=field.replace(/^prefer:/,'')
       if(key==='*'||key==='unassigned'||key.startsWith('project:')){
-        normalized[key]=ordered(props.catalog.accounts,[...(raw['prefer:'+key]||[]),...(raw[key]||[]),...(raw['*']||[])]).map(a=>a.id)
+        const ids=[...(raw['prefer:'+key]||[]),...(raw[key]||[])]
+        normalized[key]=[...new Set<string>(ids)].filter(id=>props.catalog.accounts.some(a=>a.id===id))
       }
     }
     rules.value=normalized
@@ -80,10 +84,11 @@ onMounted(()=>sync())
       <option v-for="p in projects" :key="p.name" :value="'project:'+p.name">{{p.name}}{{rules['project:'+p.name]?' '+t('· personalizada'):''}}</option>
     </VSelect></label>
     <p v-if="scope.startsWith('project:')">{{projects.find(p=>'project:'+p.name===scope)?.roots.join(' · ')}}</p>
-    <p>{{ t('Todos os perfis participam. A cada envio, o primeiro com saldo assume a conversa, mesmo que o atual ainda tenha cota. A troca pode copiar o histórico entre contas.') }}</p>
+    <p>{{ t('As preferidas são usadas primeiro, na ordem escolhida. As demais alternam pela maior cota semanal livre. Em caso de empate, quem está há mais tempo sem uso vem primeiro. A troca pode copiar o histórico entre contas.') }}</p>
+    <button class="outline" :disabled="!draft.length" @click="draft=[]">{{t('Todas no automático')}}</button>
     <PriorityList v-model="draft" :accounts="catalog.accounts"/>
-    <div class="between"><button class="outline" :disabled="!ready" @click="sync(true,true)">{{scope==='*'?t('Restaurar ordem original'):t('Usar ordem padrão')}}</button>
-    <button class="primary" :disabled="!ready||!draft.length" @click="sync(true)">{{ t('Salvar ordem') }}</button></div>
+    <div class="between"><button v-if="scope!=='*'" class="outline" :disabled="!ready" @click="sync(true,true)">{{t('Usar ordem padrão')}}</button>
+    <button class="primary" :disabled="!ready" @click="sync(true)">{{ t('Salvar ordem') }}</button></div>
     <p role="status">{{status}}</p>
   </dialog>
 </template>

@@ -224,7 +224,7 @@ class SharedCatalog:
         self.chats, self.by_id, self.owners, self.canonical = {}, {}, {}, {}
         self.routing_metadata = {}
 
-class SharedQuota(RemoteQuota):
+class SharedQuota(PersistentQuota, RemoteQuota):
     def scope(self,tid,row):
         projects, assigned = remote_projects(tid)
         info = self.bridge.catalog.routing_metadata.get(tid,{})

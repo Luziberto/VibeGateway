@@ -30,9 +30,12 @@ def quota_error(error):
         if not isinstance(item, dict):
             continue
         if (item.get("codexErrorInfo") == "usageLimitExceeded"
+            or item.get("codex_error_info") == "usage_limit_exceeded"
             or item.get("rateLimitReachedType") in ("workspace_member_credits_depleted", "workspace_owner_credits_depleted")
             or item.get("rate_limit_reached_type") in ("workspace_member_credits_depleted", "workspace_owner_credits_depleted")
-            or item.get("message") == "Your workspace is out of credits. Ask your workspace owner to refill in order to continue."):
+            or item.get("message") in (
+                "Your workspace is out of credits. Ask your workspace owner to refill in order to continue.",
+                "Your workspace is out of credits. Add credits to continue.")):
             return True
     return False
 
@@ -47,11 +50,75 @@ def routing_rules():
     return rules
 
 
+def fixed_profiles(scope, rules):
+    # An explicit empty project list requests automatic routing even with global pins.
+    return [*rules.get("prefer:"+scope, []), *rules.get(scope, rules.get("*", []))]
+
+
 def priority(scope, keys, rules):
-    # Legacy selections are ordering hints. Newly imported profiles go last.
     ids = list(keys)
-    ordered = [*rules.get("prefer:"+scope,[]),*rules.get(scope,[]),*rules.get("*",[]),*ids]
+    ordered = [*fixed_profiles(scope, rules), *ids]
     return list(dict.fromkeys(k for k in ordered if k in ids and k!="@active")) or ids
+
+
+def weekly_usage(row, now):
+    if row.get("stale") or row.get("connected") is False:
+        return 101
+    windows = [w for w in row.get("limits") or [] if not w.get("resetsAt") or w["resetsAt"] > now]
+    if any((w.get("usedPercent") or 0) >= 100 for w in windows):
+        return 102
+    for w in windows:
+        used = w.get("usedPercent")
+        if w.get("windowDurationMins") == 10080 and type(used) in (int,float) and 0 <= used < 100:
+            return used
+    return 101
+
+
+class QuotaOrder:
+    """Probe the best known balance first, reconsidering it after a live read."""
+    def __init__(self, scope, homes, rows, usage, last_used):
+        rules = routing_rules()
+        self.pending = priority(scope, homes, rules)
+        self.fixed = set(fixed_profiles(scope, rules))
+        self.usage = usage
+        self.last_used = last_used
+        self.rows = {a["id"]:a for a in rows}
+        self.checked = set()
+        self.rank = {k:i for i,k in enumerate(self.pending)}
+
+    def score(self, key):
+        row = self.rows.get(key, {})
+        live = self.usage.get(key)
+        if live and live["at"] >= (row.get("at") or 0):
+            row = live
+        if key in self.fixed:
+            return (-1, 0, self.rank[key])
+        return (weekly_usage(row, time.time()), self.last_used.get(key, 0), self.rank[key])
+
+    def __iter__(self):
+        while self.pending:
+            key = min(self.pending, key=self.score)
+            self.pending.remove(key)
+            yield key
+
+    def defer(self, key, report):
+        bucket = report.get("rateLimits") or {}
+        windows = [bucket[w] for w in ("primary","secondary") if bucket.get(w)]
+        if not any(w.get("windowDurationMins")==10080 for w in windows):
+            return False
+        live = dict(at=int(time.time()*1000), limits=windows)
+        quota = self.rows.get(key, {}).get("quotaId")
+        self.usage[key] = live
+        if quota:
+            for other, row in self.rows.items():
+                if row.get("quotaId") == quota:
+                    self.usage[other] = live
+        # At most one retry per profile, even if balances keep changing.
+        if key not in self.fixed and key not in self.checked and any(self.score(k)<self.score(key) for k in self.pending):
+            self.checked.add(key)
+            self.pending.append(key)
+            return True
+        return False
 
 
 def rollout_key(path, tid):
@@ -256,11 +323,15 @@ def apply_preferences(key, home, params, baseline, restore):
 
 
 class Failover:
+    pause = None
     repeat_handoff = False
+    repeat_rejection = False
 
     # Each generator suspends on a single private RPC. Other Desktop traffic keeps flowing.
     def __init__(self, bridge):
         self.bridge = bridge
+        self.last_used = {}
+        self.balances = getattr(bridge, "usage", {})
         self.waiting = {}
         self.busy = set()
         self.pending = {}
@@ -330,6 +401,7 @@ class Failover:
         outgoing, effective, changed = apply_preferences(key, self.bridge.catalog.homes.get(key),
             params, baseline, set(baseline) if moved else self.overrides.get(tid,set()))
         send(self.bridge.server(key), dict(msg,params=outgoing))
+        self.last_used[key] = time.time_ns() // 1000
         self.pending[key, rid] = (msg, retried, baseline, effective, changed)
         self.bridge.requests[key, rid] = "turn/start"
 
@@ -408,7 +480,7 @@ class Failover:
                     self.client_options[tid] = baseline
                     self.overrides[tid] = changed
                     self.bridge.accepted(key, tid, effective)
-                elif quota_error(msg.get("error")) and (not retried or self.repeat_handoff and rid in self.retries):
+                elif quota_error(msg.get("error")) and (not retried or self.repeat_rejection or self.repeat_handoff and rid in self.retries):
                     self.bridge.requests.pop((key, rid), None)
                     self.busy.add(tid)
                     self.advance(self.route(key, request, forced=True))
@@ -508,22 +580,32 @@ class Failover:
 
     copy_history = staticmethod(stage_history)
 
+    def excluded_profiles(self, skip, reservation):
+        return {skip} if skip else set()
+
     def candidates(self, scope, skip=None, *, reservation=None):
         homes = self.bridge.catalog.homes
         rows = json.loads(INDEX.read_text())["accounts"] if INDEX.exists() else []
         quotas = {a["id"]:a.get("quotaId") for a in rows}
-        empty = {quotas[skip]} if quotas.get(skip) else set()
-        for key in priority(scope,homes,routing_rules()):
-            if key==skip or quotas.get(key) in empty or not self.available_home(homes[key]):
+        excluded = self.excluded_profiles(skip, reservation)
+        exhausted = bool(excluded) or bool(self.pause and reservation and reservation[0] == "turn" and reservation[1] in self.delays)
+        offered = False
+        empty = {quotas[k] for k in excluded if quotas.get(k)}
+        order = QuotaOrder(scope, homes, rows, self.balances, self.last_used)
+        for key in order:
+            if key in excluded or quotas.get(key) in empty or not self.available_home(homes[key]):
                 continue
             report = yield key, "account/rateLimits/read", dict(excludeResetCreditDetails=True)
             state = quota_state(report)
+            exhausted |= state == "empty"
             if state=="empty" and getattr(self.bridge,"client",None) and self.bridge.client.enabled:
                 self.bridge.client.observe(key,report)
             if state=="empty" and quotas.get(key):
                 empty.add(quotas[key])
-            if state=="available":
+            if state=="available" and not order.defer(key, report):
+                offered = True
                 yield key, None, None
+        return exhausted and not offered
 
     def start(self, msg, owner, scope):
         try:
@@ -560,7 +642,10 @@ class Failover:
             while True:
                 try:
                     key,method,params = checks.send(result)
-                except StopIteration:
+                except StopIteration as done:
+                    if done.value and self.pause and tid not in self.cancelled:
+                        yield from self.pause(source, msg)
+                        return
                     break
                 if tid in self.cancelled:
                     raise ValueError("Cancelado")
@@ -588,6 +673,8 @@ class Failover:
                     loaded = yield key,"thread/loaded/list",{}
                     if loaded is None or tid in loaded.get("data",[]) or loaded.get("nextCursor"):
                         continue
+                if tid in self.cancelled:
+                    raise ValueError("Cancelado")
                 self.moving[tid] = key
                 stopped = yield source, "thread/unsubscribe", dict(threadId=tid)
                 if not stopped or stopped.get("status") not in ("unsubscribed","notLoaded"):
@@ -597,6 +684,8 @@ class Failover:
                 if tid in self.cancelled:
                     raise ValueError("Permissão alterada")
                 yield from self.wait_release(source, tid)
+                if tid in self.cancelled:
+                    raise ValueError("Cancelado")
                 target = self.copy_history(homes[source], homes[key], row["path"], tid)
                 options = self.options.get(tid, {})
                 resumed = yield key, "thread/resume", dict(options, threadId=tid, path=str(target), excludeTurns=True)
@@ -621,3 +710,105 @@ class Failover:
             self.cancelled.discard(tid)
             self.busy.discard(tid)
             self.moving.pop(tid, None)
+
+
+class WaitingQuota(Failover):
+    # A fresh limits/read can still report 96-99% immediately after a
+    # definitive workspace credit error. Exclude rejected buckets until the next scheduled scan.
+    repeat_handoff = True
+    repeat_rejection = True
+
+    def __init__(self, bridge):
+        super().__init__(bridge)
+        self.rejected = {}
+        self.paused = {}
+        self.delays = {}
+        self.scanning = set()
+
+    def excluded_profiles(self, skip, reservation):
+        if not reservation or reservation[0] != "turn":
+            return super().excluded_profiles(skip, reservation)
+        tid = reservation[1]
+        if skip:
+            self.rejected.setdefault(tid, set()).add(skip)
+        else:
+            self.rejected.pop(tid, None)
+        return set(self.rejected.get(tid, ()))
+
+    def observe(self, key, msg):
+        consumed = super().observe(key, msg)
+        if self.rejected or self.delays:
+            live = self.busy | self.handoff.keys() | self.paused.keys() | {tid for _, tid, _ in self.active}
+            live.update(entry[0]["params"]["threadId"] for entry in self.pending.values())
+            for table in (self.rejected, self.delays):
+                for tid in table.keys() - live:
+                    table.pop(tid)
+        return consumed
+
+    def pause(self, source, msg):
+        yield from ()
+        tid = msg["params"]["threadId"]
+        delay = self.delays.get(tid, 10)
+        self.delays[tid] = min(delay * 2, 60)
+        self.paused[tid] = (time.monotonic() + delay, source, msg)
+        self.rejected.pop(tid, None)
+
+    def expire(self, disconnected=None):
+        super().expire(disconnected)
+        for tid, (deadline, source, msg) in list(self.paused.items()):
+            if source == disconnected:
+                del self.paused[tid]
+                self.fail(msg, "A conexão do chat em espera foi encerrada.")
+            elif time.monotonic() >= deadline:
+                del self.paused[tid]
+                self.busy.add(tid)
+                self.advance(self.route(source, msg))
+
+    def route(self, source, msg, forced=False):
+        tid = msg["params"]["threadId"]
+        self.scanning.add(tid)
+        try:
+            yield from super().route(source, msg, forced)
+        finally:
+            self.scanning.discard(tid)
+
+    def fail(self, msg, reason):
+        tid = msg["params"].get("threadId")
+        self.delays.pop(tid, None)
+        if tid in self.cancelled and tid in self.handoff:
+            self.interrupted(tid, msg)
+        else:
+            super().fail(msg, reason)
+
+    def interrupted(self, tid, msg):
+        self.retries.discard(msg["id"])
+        turn = dict(self.handoff.pop(tid)["turn"], status="interrupted", error=None)
+        send(sys.stdout, dict(method="turn/completed", params=dict(threadId=tid, turn=turn)))
+        send(sys.stdout, dict(method="thread/status/changed", params=dict(threadId=tid,status=dict(type="idle"))))
+
+    def handle_wait(self, msg, tid):
+        if tid not in self.paused and not (tid in self.scanning and (tid in self.delays or tid in self.handoff)):
+            return False
+        method = msg.get("method")
+        if method in ("turn/start", "turn/steer"):
+            self.bridge.error(msg["id"])
+            return True
+        if method in ("turn/interrupt", "thread/unsubscribe", "thread/archive"):
+            state = self.handoff.get(tid)
+            if method == "turn/interrupt" and state and msg["params"].get("turnId",state["turn"]["id"]) != state["turn"]["id"]:
+                self.bridge.error(msg["id"])
+                return True
+            if tid in self.paused:
+                _, _, request = self.paused.pop(tid)
+                self.delays.pop(tid, None)
+                if state:
+                    self.interrupted(tid, request)
+                else:
+                    self.fail(request, "Espera cancelada.")
+            else:
+                self.cancelled.add(tid)
+            if method == "turn/interrupt":
+                if "id" in msg:
+                    send(sys.stdout, dict(id=msg["id"], result={}))
+                return True
+        return False

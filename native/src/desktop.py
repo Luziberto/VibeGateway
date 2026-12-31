@@ -199,6 +199,8 @@ class ClientAccount:
     def start(self):
         if not self.enabled:
             self.enabled = True
+            if hasattr(self.bridge.quota,"startup"):
+                self.bridge.quota.startup()
             self.tick()
 
     def order(self):
@@ -354,7 +356,7 @@ class Desktop:
     agent_client = "Codex Desktop"
     client_auth_mode = "chatgpt"
     catalog_type = Catalog
-    failover_type = Failover
+    failover_type = globals().get("PersistentQuota", WaitingQuota)
 
     def __init__(self, profiles, primary):
         self.profiles, self.primary = profiles, primary
@@ -366,6 +368,7 @@ class Desktop:
         self.refreshed = time.monotonic()
         self.initial = None
         self.external = ProviderBridge(self) if "ProviderBridge" in globals() else None
+        self.usage = {}
         self.quota = self.failover_type(self)
         self.agent_file = None
         self.agents = {}
@@ -375,7 +378,6 @@ class Desktop:
         self.identities = {}
         self.routes = {}
         self.last_settings = {}
-        self.usage = {}
         self.identity_id = "vg-identity-" + uuid.uuid4().hex
 
     def active_servers(self):
@@ -389,7 +391,7 @@ class Desktop:
             return
         # Match the primary bridge PID so a previous Desktop cannot supply stale routes.
         data = dict(pid=self.children[self.primary].pid, client=self.client.key, clientState="draft" if self.client.draft_blocked else self.client.state,
-                    servers=self.active_servers(), identities=self.identities, projects=self.routes, usage=self.usage, lastSettings=self.last_settings)
+                    servers=self.active_servers(), identities=self.identities, projects=self.routes, usage=self.usage, lastUsed=self.quota.last_used, lastSettings=self.last_settings)
         try:
             with tempfile.NamedTemporaryFile("w", dir=self.route_dir, delete=False) as out:
                 json.dump(data, out)
@@ -510,6 +512,8 @@ class Desktop:
         if not self.shared_history and (method == "project/list" or (method == "project/read" and p.get("projectId") in cat.by_id)
             or (method == "thread/list" and not tid and not p.get("currentAccountOnly"))):
             send(sys.stdout, dict(id=msg["id"], result=cat.listing(method, p)))
+            return
+        if isinstance(self.quota, WaitingQuota) and self.quota.handle_wait(msg, tid):
             return
         c = cat.chats.get(tid, {})
         pid = p.get("projectId")
@@ -650,7 +654,7 @@ class Desktop:
             self.quota.expire()
             self.client.tick()
             try:
-                key, msg = self.events.get(timeout=0.5 if self.quota.waiting else 1 if self.client.enabled else None)
+                key, msg = self.events.get(timeout=0.5 if self.quota.waiting else 1 if self.client.enabled or getattr(self.quota, "paused", None) else None)
             except queue.Empty:
                 continue
             if msg is None:
@@ -686,6 +690,8 @@ class Desktop:
         send(sys.stdout, dict(id=rid, error=dict(code=-32001, message="VibeGateway: operação indisponível no perfil de origem.")))
 
     def close(self):
+        for tid in list(getattr(self.quota,"locks",{})):
+            self.quota.release(tid)
         if self.external:
             for route in self.external.routes.values():
                 route.close()
