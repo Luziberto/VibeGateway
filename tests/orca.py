@@ -87,10 +87,12 @@ class OrcaTest(unittest.TestCase):
         self.fake.write_text(FAKE)
         self.fake.chmod(0o700)
 
-    def agent(self, delay=15):
+    def agent(self, delay=15, terminal=False):
         env=dict(HOME=str(self.base),XDG_CONFIG_HOME=str(self.base),XDG_DATA_HOME=str(self.base),
                  VIBEGATEWAY_ROUTES=str(self.base),OPENAI_API_KEY="ignored",PATH="/usr/bin")
         env["ORCA_AGENT_SESSION_ID"]=getattr(self,"session","")
+        if terminal:
+            env["VIBEGATEWAY_ORCA_TERMINAL"]="1"
         cmd="__name__='test'\n"+SOURCE+"\nCLI="+repr(str(self.fake))+f"\nOrcaFailover.retry_delay={delay}\norca()"
         p=subprocess.Popen(["/usr/bin/python3","-IB","-c",cmd,"-c","features.plugins=false","app-server"],
                            stdin=subprocess.PIPE,stdout=subprocess.PIPE,env=env,bufsize=0)
@@ -158,6 +160,52 @@ class OrcaTest(unittest.TestCase):
         self.assertIn("error",self.rpc(p,10,"thread/resume",threadId="desktop-chat"))
         self.assertEqual(self.rpc(p,11,"thread/list")["result"]["data"],[])
         self.assertEqual(self.rpc(p,2,"thread/start",cwd=str(work))["result"]["profile"],"c")
+
+    def terminal_fixture(self):
+        # A pre-adapter CLI conversation has no entry in orca/threads.
+        tid="01a00000-0000-7000-8000-000000000005"
+        path=self.base/"a/sessions"/("rollout-test-"+tid+".jsonl")
+        original=json.dumps(dict(type="session_meta",payload=dict(id=tid)))+"\n"
+        path.write_text(original)
+        for key in "abc":
+            db=sqlite3.connect(self.base/key/"state_5.sqlite")
+            db.executescript("""
+                create table projects(id,name,position,metadata,created_at_ms,updated_at_ms);
+                create table project_roots(project_id,path);
+                create table thread_attachments(thread_id);
+                drop table threads;
+                create table threads(id,rollout_path,archived,name,title,first_user_message,
+                  updated_at,project_id,cwd,created_at,thread_source,source,updated_at_ms,
+                  model_provider,cli_version,originator,history_mode,recency_at,thread_section_id,
+                  section_position,attached_thread_parent_id,model,reasoning_effort);
+            """)
+            if key=="a":
+                db.execute("insert into projects values(1,'One',0,null,0,0)")
+                db.execute("insert into project_roots values(1,?)",(str(self.base),))
+                db.execute("insert into threads(id,rollout_path,archived,cwd,source,updated_at) values(?,?,0,?,'cli',1)",
+                           (tid,str(path),str(self.base)))
+            db.commit()
+            db.close()
+        return tid,path,original
+
+    def test_terminal_resume_and_project_order(self):
+        tid,path,original=self.terminal_fixture()
+        (self.dir/"failover.json").write_text(json.dumps({"*":["a"],"project:One":["c","b","a"]}))
+        (self.base/"c/empty").touch()
+        p=self.agent(terminal=True)
+        self.rpc(p,12,"account/read")
+        t=self.rpc(p,2,"thread/resume",threadId=tid)["result"]
+        self.assertEqual(t["thread"]["id"],tid)
+        self.assertEqual(self.turn(p,t)["profile"],"b")
+        self.assertEqual(path.read_text(),original)
+        self.assertEqual((self.base/"b/sessions"/path.name).read_text(),original)
+
+    def test_workspace_owner_quota(self):
+        module={"__name__":"test"}
+        exec(SOURCE,module)
+        for field in ("rateLimitReachedType","rate_limit_reached_type"):
+            self.assertTrue(module["quota_error"]({"data":{field:"workspace_owner_credits_depleted"}}))
+        self.assertFalse(module["quota_error"]({"message":"unrelated failure"}))
 
     def test_cached_reset_and_fresh_check(self):
         data=json.loads((self.dir/"library.json").read_text())

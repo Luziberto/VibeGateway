@@ -2,6 +2,12 @@
 
 Each edition has its own version number. The Native 0.43.0 through 0.46.0 notes describe milestones included in the 0.47.0 source snapshot. Build artifacts in `release/` stay out of Git.
 
+## Native 0.48.1
+
+- Local Codex terminals launched through the Orca adapter now check Accounts and quotas on every submission. Project priorities take precedence over the global order.
+- Resume existing CLI conversations from imported profiles with the same thread ID. The terminal connects to the adapter over a private Unix socket.
+- Recognize depleted workspace owner credits during account switching. Update the installed Orca adapter to enable terminal support.
+
 ## Native 0.48.0
 
 - Manage Debian SSH chats in the main Codex window. The separate SSH servers page has been removed. Saved links to it now open Integrations.

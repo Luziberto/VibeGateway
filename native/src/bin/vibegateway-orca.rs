@@ -9,6 +9,8 @@ const RECOVERY: &str = concat!(
 
 #[path = "../provider_embed.rs"]
 mod provider_embed;
+#[path = "../orca_terminal.rs"]
+mod terminal;
 const TRANSPORT: &str = concat!(
     "import sys\nexec(sys.argv.pop(1))\n",
     "__name__ = 'vg_orca'\n",
@@ -51,10 +53,16 @@ fn main() -> std::io::Result<()> {
     if args == ["--vg-watch-quota"] {
         return Err(Command::new("/usr/bin/python3").args(["-IB", "-c", RECOVERY]).exec());
     }
+    let terminal_server = args.first().is_some_and(|s| s=="--vg-terminal-server");
+    let args = if terminal_server { args[1..].to_vec() } else { args };
     let mut cmd = if structured(&args) {
         let mut command = Command::new("/usr/bin/python3");
         command.args(["-IB", "-c", TRANSPORT, provider_embed::PROVIDERS]).arg(env::current_exe()?).arg(concat!(include_str!("../orca_plan.py"), "\n", include_str!("../orca_team.py")));
+        command.env_remove("VIBEGATEWAY_ORCA_TERMINAL");
+        if terminal_server { command.env("VIBEGATEWAY_ORCA_TERMINAL", "1"); }
         command
+    } else if env::var_os("ORCA_TAB_ID").is_some() && std::io::IsTerminal::is_terminal(&std::io::stdin()) && terminal::interactive(&args) {
+        return terminal::run(args);
     } else {
         Command::new("/usr/lib/chatgpt/resources/codex")
     };

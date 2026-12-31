@@ -19,7 +19,7 @@ Without a registry, `chatgpt-default` points to `~/.codex`. New accounts use pri
 
 1. From the repository, run `npm run build:orca` to compile the adapter with Cargo. The extracted package already includes it.
 2. Open **Orca e agentes** (Orca and agents), choose **Instalar / atualizar adaptador** (Install or update adapter), and confirm. This replaces only the current user’s copy.
-3. In Orca, save the previous value of **Settings → Agents → Codex → Command**. Paste the absolute path shown by the CLI. Select **Chat** and start a new conversation with an imported profile.
+3. In Orca, save the previous value of **Settings → Agents → Codex → Command**. Paste the absolute path shown by the CLI. Select **Chat** or **Terminal**. For an existing local CLI session, exit the idle CLI and run the adapter with `resume <thread-id>` in the same Orca tab. Interactive terminals check project priority on each submission.
 4. Return to the monitor to see reservations, models, short session IDs, and turn status. The display updates every 1.5 seconds. A reservation may be a quota check. The installed status confirms the file exists. Watch an active turn to verify Orca is using it.
 
 The CLI leaves the global Codex command unchanged. To disconnect, finish active tasks and restore the previous Orca command. The terminal monitor shows local agents. Background recovery after an Orca restart may require the Native tray service.

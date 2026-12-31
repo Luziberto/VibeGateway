@@ -137,8 +137,8 @@ class OrcaFailover(Failover):
         ) for r in rows}
         homes = self.bridge.catalog.homes
         order = priority(scope, homes, routing_rules())
-        # Prefer the existing writer to avoid unnecessary history transfers.
-        if reservation[0] == "turn":
+        # Native chats favor the writer. Terminals follow the configured order on every turn.
+        if reservation[0] == "turn" and not getattr(self.bridge, "terminal", False):
             first = self.bridge.live.get(reservation[1])
             order.sort(key=lambda k: k != first)
         # During recovery even a cached empty account can have regained
@@ -294,7 +294,34 @@ class OrcaFailover(Failover):
 class OrcaClient(ClientAccount):
     # No desktop polling, draft capture, account changes or deep links.
     def start(self):
+        if self.enabled:
+            return
         self.enabled = True
+        if self.bridge.terminal:
+            self.running = True
+            self.bridge.quota.advance(self.terminal_account())
+
+    def terminal_account(self):
+        quota = self.bridge.quota
+        token = ("terminal", None)
+        checks = quota.candidates(quota.scope(None, {"cwd": os.getcwd()}), reservation=token)
+        result = None
+        try:
+            while True:
+                key, method, params = checks.send(result)
+                if method is None:
+                    self.key = key
+                    break
+                result = yield key, method, params
+        except StopIteration:
+            pass  # Keep existing history readable when every profile is busy.
+        finally:
+            quota.release(token)
+        self.running = False
+        self.state = "ready"
+        pending, self.pending = self.pending, []
+        for msg in pending:
+            self.bridge.outgoing(msg)
 
     def tick(self):
         self.bridge.quota.sweep()
@@ -316,9 +343,13 @@ class OrcaBridge(Desktop):
     failover_type = OrcaFailover
 
     def __init__(self, profiles, primary, args):
+        self.terminal = os.environ.get("VIBEGATEWAY_ORCA_TERMINAL") == "1"
+        if self.terminal:
+            self.catalog_type = Catalog
+            self.agent_client = "Orca CLI"
         super().__init__(profiles, primary)
         self.route_dir = None
-        self.checkpoint = session_path()
+        self.checkpoint = None if self.terminal else session_path()
         self.wait_lock = None
         self.runtime_id = runtime() if self.checkpoint else None
         self.client = OrcaClient(self)
@@ -405,7 +436,8 @@ class OrcaBridge(Desktop):
         self.release_wait()
 
     def record(self, tid, key):
-        self.client.key = key
+        if not self.terminal:
+            self.client.key = key
         if tid in self.client.ephemeral:
             return
         path = self.threads/hashlib.sha256(tid.encode()).hexdigest()
@@ -416,6 +448,7 @@ class OrcaBridge(Desktop):
     def accepted(self, key, tid, effective):
         self.forget_pause(tid)
         self.track_agent(key,tid,effective)
+        self.client.key = key
         self.record(tid, key)
 
     def incoming(self, key, msg):
@@ -429,6 +462,8 @@ class OrcaBridge(Desktop):
     def outgoing(self, msg):
         method = msg.get("method") or ""
         params = msg.get("params") or {}
+        if self.terminal and method in ("thread/list","project/list"):
+            return super().outgoing(msg)
         if method in ("thread/list","project/list"):
             send(sys.stdout, dict(id=msg["id"],result=dict(data=[],nextCursor=None)))
             return
@@ -464,6 +499,8 @@ class OrcaBridge(Desktop):
         if tid and tid not in self.live:
             path = self.threads/hashlib.sha256(tid.encode()).hexdigest()
             key = path.read_text() if path.is_file() else None
+            if self.terminal:
+                key = self.catalog.chats.get(tid, {}).get("account", key)
             if key not in self.catalog.homes:
                 if "id" in msg:
                     self.error(msg["id"])
@@ -482,7 +519,7 @@ class OrcaBridge(Desktop):
         env["CODEX_HOME"] = str(self.catalog.homes[key])
         # Preserve Orca's config, hook, plugin and sandbox arguments on every hop.
         return subprocess.Popen([CLI, *self.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                text=True, env=env)
+                                text=True, env=env, stderr=subprocess.DEVNULL if self.terminal else None)
 
     def close(self):
         try:
@@ -518,6 +555,8 @@ def orca():
         sys.exit("VibeGateway: importe uma conta local antes de iniciar o Orca.")
     order = priority("*", [p[0] for p in profiles], routing_rules())
     empty = exhausted(rows)
+    if os.environ.get("VIBEGATEWAY_ORCA_TERMINAL") == "1":
+        empty.update(r["id"] for r in rows if r.get("connected") is False)
     primary = next((k for k in order if k not in empty), order[0])
     bridge = OrcaBridge(profiles, primary, sys.argv[1:])
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

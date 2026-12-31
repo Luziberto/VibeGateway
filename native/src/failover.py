@@ -30,8 +30,8 @@ def quota_error(error):
         if not isinstance(item, dict):
             continue
         if (item.get("codexErrorInfo") == "usageLimitExceeded"
-            or item.get("rateLimitReachedType") == "workspace_member_credits_depleted"
-            or item.get("rate_limit_reached_type") == "workspace_member_credits_depleted"
+            or item.get("rateLimitReachedType") in ("workspace_member_credits_depleted", "workspace_owner_credits_depleted")
+            or item.get("rate_limit_reached_type") in ("workspace_member_credits_depleted", "workspace_owner_credits_depleted")
             or item.get("message") == "Your workspace is out of credits. Ask your workspace owner to refill in order to continue."):
             return True
     return False

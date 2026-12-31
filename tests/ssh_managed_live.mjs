@@ -69,7 +69,7 @@ try {
       ws.send(JSON.stringify({id:seq,method,params}))
     })
   }
-  await call('initialize',{clientInfo:{name:'vibegateway',version:'0.48.0'},capabilities:{experimentalApi:true}})
+  await call('initialize',{clientInfo:{name:'vibegateway',version:'0.48.1'},capabilities:{experimentalApi:true}})
   ws.send(JSON.stringify({method:'initialized'}))
   console.log('initialized')
   const old=await call('thread/read',{threadId:history,includeTurns:false})
