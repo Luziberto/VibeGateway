@@ -357,6 +357,13 @@ impl App {
                 library::profile_action("remove-profile",data)
             }
             "modelPreferences" => library::profile_action("model-preferences",data),
+            "failoverProjects" => {
+                let mut cmd = ssh::controller("order-projects");
+                codex::use_profile(&mut cmd,self.client_home.as_deref());
+                let out = cmd.output()?;
+                ensure!(out.status.success(), "Não foi possível consultar os projetos SSH.");
+                Ok(serde_json::from_slice(&out.stdout)?)
+            }
             "failover" => library::failover(data),
             "libraryAccounts" => Ok(library::load()?["accounts"].take()),
             "providerFolder" => Ok(data["project"].clone()),

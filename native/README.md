@@ -39,7 +39,7 @@ Use Linux x86-64 with glibc 2.39 or later, GTK 3, and WebKitGTK 4.1. The tray re
 
 Quota cards open **Accounts and quotas** with the corresponding filter. Each valid quota counts once per window in the average, even if several profiles share it. **Available** includes low balances. Status uses the smaller remaining balance across valid five-hour and weekly windows.
 
-While Overview or Accounts is visible, periodic checks update imported profiles without reindexing projects. The dashboard also receives Bridge readings and checks again after resets. SSH servers refresh every 90 seconds while visible with no pending edits. Select **Sync profiles** to update all profiles, including idle ones.
+While Overview or Accounts is visible, periodic checks update imported profiles without reindexing projects. The dashboard also receives Bridge readings and checks again after resets. Select **Sync profiles** to update all profiles, including idle ones.
 
 To use an imported profile as the client, close Desktop launched through the Bridge, disconnect the local monitor if active, and open **Integrations → Client account**. Select a profile, click **Switch client**, then **Open Codex Desktop**. The profile supplies `CODEX_HOME` and its local settings. The choice persists across launches without changing project rules. **Codex default** restores the original Gateway environment.
 
@@ -164,14 +164,29 @@ A terminal `usageLimitExceeded` error during execution can trigger one automatic
 
 ## SSH servers on Linux
 
-Version 0.13 uses the OpenSSH alias `debian-local` with a known host key and noninteractive authentication. The workstation runs the controller and dashboard. Debian needs Python 3, Codex at `~/.local/bin/codex`, and authenticated profiles with session databases under `~/.codex` or `~/.codex-*`. Queries send temporary Python code through stdin. Each profile in use opens its own Codex App Server over SSH. The regular daemon remains independent.
+Use the main Codex window launched by VibeGateway. Existing connections keep their settings and chat history. To enable the integration for a trusted OpenSSH alias `debian-local` on port 22, run the following command from the directory containing the installed Bridge.
 
-1. Under **SSH servers**, click **Refresh quotas**, arrange the list, and click **Save order**. Enter an absolute Debian path for a project override. The most specific folder rule applies to subfolders.
-2. **Test order** checks quotas and selects a profile without submitting a prompt. The primary profile may win if it has quota.
-3. **Open Desktop over SSH** launches a dedicated window. Use Debian paths. Native file pickers and features such as Local Work may depend on the local environment and login.
-4. The dashboard distinguishes the client from the last sending profile. You can change priority while the window is open. Reopen windows from older versions to update the Bridge.
+```sh
+printf '%s\n' '{"enabled":true}' | ./vibegateway-bridge --ssh-integration
+```
 
-The controller stores metadata and rules under `$XDG_DATA_HOME/vibegateway-native/ssh/debian-local`. The default data root is `~/.local/share`. Each profile’s login stays on Debian. Resuming may copy history between profiles on Debian. Incompatible history or a busy destination may prevent resumption. The workstation and SSH connection must remain available.
+Reconnect to Debian in Codex. Set `enabled` to `false` and reconnect to restore the original SSH proxy. The diagnostic files are under `~/.local/share/vibegateway-native/ssh/debian-local/central/managed/`.
+
+Only the Gateway launcher adds a private SSH adapter to its search path. It recognizes the Desktop proxy command for the saved user and host, preserves the Desktop forwarding connection and routes WebSocket requests to official remote Codex processes. Other SSH commands use OpenSSH. A changed alias requires reactivation. An incompatible Desktop proxy command can bypass the adapter, so check the current process ID in `routes.json` after Desktop upgrades.
+
+The main window reads the same **Accounts and quotas** rules as local chats before every submission. The Desktop remote project label maps to the local project name or alias. Explicit assignments take precedence, then the most specific remote folder. Remote-only projects also appear in the priority editor. Unassigned chats use the **No project** override. Missing overrides use the default order. Legacy SSH priority lists do not override these settings.
+
+The managed Bridge starts a private App Server without a running daemon or a saved Debian login. On every managed connection it checks the CLI before the Desktop version probe and on direct proxy reconnects. Only the trusted, pinned target is eligible. Linux x86-64 and ARM64 hosts require Python 3.9+ and OpenSSH. The workstation needs curl, Python and access to the official npm registry. Neither npm nor sudo is required on Debian.
+
+The workstation checks the stable `@openai/codex` version (cached for five minutes), downloads the corresponding Linux package and verifies its SHA-512 integrity against registry metadata. The remote installer verifies it again, stages it under `~/.local/share/vibegateway-native/codex-cli`, tests the version and an isolated App Server handshake, then atomically switches `~/.local/bin/codex`. An earlier unmanaged command at that location is preserved as `codex.before-vibegateway-*`. Newer versions are retained. Updates can finish in the background while a working CLI serves the current connection. Reconnect to pick up the new version. If the first download exceeds the Desktop timeout, wait for the completion notification and reconnect. The last attempt is recorded in `$XDG_CACHE_HOME/vibegateway-native/cli/<target-hash>/status.json` (default cache root `~/.cache`).
+
+Run `python3 -IB tests/ssh_bootstrap.py` for offline package checks. The optional `python3 -IB tests/ssh_install_live.py` uses disposable homes on Debian for installation and upgrade tests. It requires an older installed CLI for the upgrade case.
+
+The Debian host receives valid access tokens in memory and the workstation handles renewal. All selected accounts can process remote chat context. The remote servers share the existing Debian `~/.codex` history and project IDs. Handoffs unsubscribe and wait for the old writer before resuming the same thread. Do not edit the same chat simultaneously from another connection. Separate profile histories from the legacy SSH windows stay in their original directories.
+
+To run the opt-in live test, set `VG_TEST_EMPTY` to an exhausted local profile, `VG_TEST_SOURCE` and `VG_TEST_TARGET` to distinct available profiles, and `VG_TEST_HISTORY` to an existing Debian thread ID. Run `node tests/ssh_managed_live.mjs` for a read check or add `--turns` for three short messages in a synthetic thread that is archived on success. The test uses a temporary configuration.
+
+### Legacy SSH modes and tests
 
 Test offline with `python3 -IB tests/ssh_controller.py`. After building the Bridge and refreshing quotas, the optional `python3 -IB tests/ssh_live.py` requires an exhausted account and available quota in `VG_TEST_TARGET`. It opens a test conversation on Debian without sending a message.
 
@@ -186,7 +201,7 @@ Both tests below consume quota and create synthetic Debian conversations. Test r
 
 ### Central accounts in version 0.15
 
-Under **SSH servers → VibeGateway accounts**, refresh quotas, set the order, save, and test. This checks ChatGPT profiles configured on the workstation. **Debian accounts** keeps its own rules and window.
+The legacy separate window uses its own rules. Pass `VIBEGATEWAY_CENTRAL=1` to the Bridge CLI for workstation profiles.
 
 Any connected profile from the selected source can provide access to `debian-local`. The controller starts local official Codex with the selected profile, retrieves authentication over private RPC, and sends the access token to the remote App Server over SSH with strict host key checking. The experimental `chatgptAuthTokens` feature uses `ephemeral` storage. The password and authentication file stay at the source. **Debian receives a valid access token. Use only a host you control.** Renewal requires local Codex and a connected workstation. If the local login expires or identity changes, review authorization on the primary server.
 

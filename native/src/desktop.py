@@ -350,6 +350,7 @@ class ClientAccount:
         return method in ("account/updated","account/rateLimits/updated") and key!=self.key
 
 class Desktop:
+    shared_history = False
     agent_client = "Codex Desktop"
     client_auth_mode = "chatgpt"
     catalog_type = Catalog
@@ -499,14 +500,14 @@ class Desktop:
             return
         if method == "initialize":
             self.initial = msg
-        if (method in ("thread/list", "project/list", "project/read") and not p.get("cursor")
+        if (not self.shared_history and method in ("thread/list", "project/list", "project/read") and not p.get("cursor")
             and (self.dirty or time.monotonic() - self.refreshed > 30)):
             self.catalog = self.catalog_type(self.profiles, self.primary)
             self.dirty = False
             self.refreshed = time.monotonic()
         cat = self.catalog
         tid = p.get("threadId") or p.get("parentThreadId") or p.get("ancestorThreadId") or p.get("attachedToThreadId")
-        if (method == "project/list" or (method == "project/read" and p.get("projectId") in cat.by_id)
+        if not self.shared_history and (method == "project/list" or (method == "project/read" and p.get("projectId") in cat.by_id)
             or (method == "thread/list" and not tid and not p.get("currentAccountOnly"))):
             send(sys.stdout, dict(id=msg["id"], result=cat.listing(method, p)))
             return
@@ -525,7 +526,7 @@ class Desktop:
             self.quota.cancelled.add(tid)
         if c.get("backup") and method in ("thread/read","thread/resume","thread/turns/list","thread/items/list"):
             cat.restore(tid)
-        if key != self.primary and method == "thread/attachment/list" and tid not in cat.attachments and tid not in self.live:
+        if not self.shared_history and key != self.primary and method == "thread/attachment/list" and tid not in cat.attachments and tid not in self.live:
             send(sys.stdout, dict(id=msg["id"], result=dict(data=[], nextCursor=None)))
             return
         self.dispatch(key, msg)

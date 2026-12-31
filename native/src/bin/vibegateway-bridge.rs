@@ -18,6 +18,8 @@ mod server;
 #[path = "../ssh.rs"]
 #[allow(dead_code)]
 mod ssh;
+#[path = "../managed_ssh.rs"]
+mod managed_ssh;
 
 const OFFICIAL: &str = "/usr/lib/chatgpt/resources/codex";
 const DESKTOP: &str = "/usr/lib/chatgpt/ChatGPT";
@@ -89,6 +91,7 @@ fn launch(required: bool) -> Result<()> {
     let mut desktop = draft_desktop();
     desktop.env_remove("VIBEGATEWAY_SERVER_PID");
     desktop.env("VIBEGATEWAY_LIBRARY", "1");
+    managed_ssh::install(&mut desktop, &root)?;
     let dir = if let Some(info) = endpoint {
         let pid = info["codexPid"].as_u64().context("Servidor sem PID.")?;
         desktop.env("VIBEGATEWAY_SERVER_PID", pid.to_string());
@@ -239,6 +242,9 @@ async fn relay(args: Vec<OsString>) -> Result<()> {
 }
 fn main() -> Result<()> {
     let args = env::args_os().skip(1).collect::<Vec<_>>();
+    if env::args_os().next().is_some_and(|arg| Path::new(&arg).file_name().is_some_and(|s| s == "ssh")) {
+        return managed_ssh::run(args);
+    }
     if args.len() == 2 && args[0] == "--alternate-chat" {
         return configure(&profile()?, args[1].to_str().context("ID inválido.")?);
     }
@@ -258,6 +264,9 @@ fn main() -> Result<()> {
             .env("CODEX_CLI_PATH", env::current_exe()?)
             .env("CODEX_ELECTRON_USER_DATA_PATH", &dir)
             .arg(format!("--user-data-dir={}", dir.display())).exec().into());
+    }
+    if args == ["--ssh-integration"] {
+        return Err(ssh::controller("integration").env("VIBEGATEWAY_CENTRAL","1").exec().into());
     }
     if args == ["--ssh-stdio"] {
         return Err(ssh::controller("serve").exec().into());

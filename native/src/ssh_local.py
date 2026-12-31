@@ -8,11 +8,17 @@ SSH = ["/usr/bin/ssh","-T","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes"
        "-o","ServerAliveInterval=15","-o","ServerAliveCountMax=3", HOST]
 ROOT = Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")/"vibegateway-native"/"ssh"/HOST
 CENTRAL = os.environ.get("VIBEGATEWAY_CENTRAL") == "1"
+MANAGED = sys.argv[1:2] == ["managed"]
 if CENTRAL:
     ROOT = ROOT/"central"
 ROOT.mkdir(mode=0o700,parents=True,exist_ok=True)
 INDEX = ROOT/"library.json"
 POLICY = ROOT/"failover.json"
+if MANAGED:
+    INDEX = DATA/"vibegateway-native/library.json"
+    POLICY = INDEX.with_name("failover.json")
+    ROOT = ROOT/"managed"
+    ROOT.mkdir(mode=0o700,exist_ok=True)
 
 def write_json(path, data):
     with tempfile.NamedTemporaryFile("w",dir=ROOT,delete=False) as f:
@@ -41,6 +47,13 @@ def profiles():
 
 def policy():
     rules = json.loads(POLICY.read_text()) if POLICY.exists() else {}
+    if MANAGED:
+        # Priority comes exclusively from Accounts and quotas. Retain identity
+        # checks separately from the obsolete per-host ordering.
+        pins = ROOT.parent/"failover.json"
+        prior = json.loads(pins.read_text()) if pins.exists() else {}
+        for field in ("identities","workspacePins"):
+            rules[field] = prior.get(field,{})
     rows = profiles() if INDEX.exists() else []
     keys = [a["id"] for a in rows]
     order = priority("*",keys,rules)
@@ -56,6 +69,8 @@ def policy():
     return result
 
 def routing_rules():
+    if MANAGED:
+        return json.loads(POLICY.read_text()) if POLICY.exists() else {}
     return policy()
 
 def snapshot():
@@ -63,6 +78,15 @@ def snapshot():
     data["rules"] = {k:v for k,v in policy().items() if k not in ("identities","workspacePins")}
     data["central"] = CENTRAL
     data["connected"] = False
+    if CENTRAL:
+        data["managedEnabled"] = (ROOT/"managed-target").is_file()
+        try:
+            state = json.loads((ROOT/"managed/routes.json").read_text())
+            if (Path("/proc")/str(state["pid"])/"cmdline").read_bytes().split(b"\0")[-2:] == [b"managed",b""]:
+                data.update(connected=True,managedConnected=True,routes=state)
+                return data
+        except (OSError,ValueError,KeyError):
+            pass
     try:
         state = json.loads((ROOT/"routes.json").read_text())
         if (Path("/proc")/str(state["pid"])/"cmdline").read_bytes().split(b"\0")[-2:] == [b"serve",b""]:
@@ -219,10 +243,29 @@ def serve():
 
 def main():
     op = sys.argv[1]
+    if op == "order-projects":
+        print(json.dumps(remote_projects()[0]))
+        return
+    if op == "managed":
+        managed_serve()
+        return
     if op == "serve":
         serve()
         return
-    if op == "check":
+    if op == "integration" and CENTRAL:
+        pin = ROOT/"managed-target"
+        if json.load(sys.stdin).get("enabled") is True:
+            config = subprocess.run(["/usr/bin/ssh","-G","-T",HOST],text=True,capture_output=True,timeout=8)
+            fields = dict(line.split(" ",1) for line in config.stdout.splitlines() if " " in line)
+            if config.returncode or fields.get("port")!="22" or fields.get("hostname")==HOST:
+                raise ValueError("Configure o alias debian-local na porta 22.")
+            with tempfile.NamedTemporaryFile("w",dir=ROOT,delete=False) as out:
+                out.write(fields["user"]+"@"+fields["hostname"])
+            os.replace(out.name,pin)
+        else:
+            pin.unlink(missing_ok=True)
+        result = snapshot()
+    elif op == "check":
         result = check(json.load(sys.stdin).get("path","") if os.getenv("VG_PANEL_CHECK")=="1" else "")
     elif op == "scan":
         result = scan()

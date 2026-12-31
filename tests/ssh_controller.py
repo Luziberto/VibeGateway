@@ -83,3 +83,39 @@ with tempfile.TemporaryDirectory() as tmp:
     save(dict(path="/srv/data",order=None))
     assert q.scope(None,{"cwd":"/srv/data/sub"})=="unassigned"
     print("Priority boundaries OK")
+
+    # Managed SSH uses the workstation's order and the Desktop's remote labels.
+    import sqlite3
+    data=Path(tmp)/"vibegateway-native"
+    central=data/"ssh/debian-local/central"
+    (central/"managed").mkdir(parents=True,exist_ok=True)
+    scope.update(MANAGED=True, ROOT=central/"managed", INDEX=data/"library.json", POLICY=data/"failover.json")
+    (central/"managed-target").write_text("user@host")
+    (central/"failover.json").write_text(json.dumps({"*":["b","a"],"/srv":["b","a"]}))
+    (data/"library.json").write_text(json.dumps(dict(
+        projects=[dict(name="Loja",aliases=["Store"])],
+        accounts=[dict(id=k,name=k,connected=True) for k in ("a","b")])))
+    (data/"failover.json").write_text(json.dumps({"*":["a","b"],"project:Loja":["b","a"],"unassigned":["b","a"]}))
+    os.environ["CODEX_HOME"]=tmp
+    with sqlite3.connect(Path(tmp)/".codex-global-state.sqlite") as db:
+        db.execute("create table settings(scope,key,value)")
+        for key,value in [
+            ("codex-managed-remote-connections",[dict(hostId="h",hostname="user@host")]),
+            ("remote-projects",[dict(id="p",hostId="h",label="Store",remotePath="/srv/shop"),
+                                dict(id="q",hostId="h",label="Nested",remotePath="/srv/shop/admin"),
+                                dict(id="x",hostId="wrong",label="Unknown",remotePath="/srv")]),
+            ("thread-project-assignments",{"assigned":dict(projectKind="remote",projectId="p")})]:
+            db.execute("insert into settings values ('global',?,?)",(key,json.dumps(value)))
+    q=scope["SharedQuota"](SimpleNamespace(catalog=SimpleNamespace(routing_metadata={"t":{"cwd":"/srv/shop/src"}})))
+    assert scope["policy"]()["*"]==["a","b"]
+    assert q.scope("t",{})=="project:Loja"
+    assert q.scope("assigned",{"cwd":"/tmp"})=="project:Loja"
+    assert q.scope(None,{"projectId":"p"})=="project:Loja"
+    assert q.scope(None,{"cwd":"/srv/shop/admin/a"})=="project:Nested"
+    assert q.scope(None,{"cwd":"/srv/shop-old"})=="unassigned"
+    def first(scope_name):
+        return scope["priority"](scope_name,["a","b"],scope["routing_rules"]())[0]
+    assert first("project:Loja")=="b" and first("project:Nested")=="a" and first("unassigned")=="b"
+    (data/"failover.json").write_text(json.dumps({"*":["a","b"]}))
+    assert first("project:Loja")=="a" and first("unassigned")=="a"
+    print("Managed project aliases, host isolation, nested roots and live priority reset OK")

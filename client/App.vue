@@ -44,7 +44,6 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import Activity from './Activity.vue'
 import Dashboard from './Dashboard.vue'
-import SshPanel from './SshPanel.vue'
 import { accountLabel, profileName, type Routes } from './catalog'
 import './panel.css'
 import ProfileQuotas from './ProfileQuotas.vue'
@@ -119,8 +118,8 @@ async function choose() {
     problem(e)
   }
 }
-const pages = computed(() => [t('Visão geral'), t('Conversas'), wry ? t('Contas e cotas') : t('Uso e limites'), wry ? t('Integrações') : t('Conexão'), t('Preferências'), t('Conversa'), t('Servidores SSH')])
-const icons = [LayoutDashboard, wry ? Folder : MessagesSquare, ChartNoAxesColumn, wry ? PlugZap : Server, Settings2, MessageSquare, SquareTerminal]
+const pages = computed(() => [t('Visão geral'), t('Conversas'), wry ? t('Contas e cotas') : t('Uso e limites'), wry ? t('Integrações') : t('Conexão'), t('Preferências'), t('Conversa')])
+const icons = [LayoutDashboard, wry ? Folder : MessagesSquare, ChartNoAxesColumn, wry ? PlugZap : Server, Settings2, MessageSquare]
 const colors = ['#7959eb', '#3693ec', '#ec9346', '#1fb39a', '#dd5480']
 const catalog = shallowRef(emptyCatalog())
 provide('accountCatalog',catalog)
@@ -419,7 +418,7 @@ onMounted(() => {
         if (s.connected) await refresh(true)
         const view = s.view
         if (wry && view && [0, 1, 2, 3, 4, 6, 7].includes(view.page)) {
-          go(view.page === 7 ? 3 : view.page)
+          go(view.page >= 6 ? 3 : view.page)
         }
         restored.value = true
       })
@@ -503,7 +502,7 @@ async function save() {
       </button>
       <nav>
         <button
-          v-for="i in (wry ? [0, 2, 3, 6] : [0, 1, 2, 3])" :key="i"
+          v-for="i in (wry ? [0, 2, 3] : [0, 1, 2, 3])" :key="i"
           :class="{ selected: page === i && !project }"
           @click="go(i)"
         >
@@ -578,7 +577,6 @@ async function save() {
                   wry ? t('Conecte o Codex Desktop e o Orca e acompanhe os agentes em execução.') : t('Gerencie a origem dos dados e das conversas.'),
                   t('Escolha como o painel deve aparecer e avisar você.'),
                   '',
-                  t('Organize os perfis por prioridade na conexão remota.'),
                 ][page]
               }}
             </p>
@@ -596,7 +594,6 @@ async function save() {
           <CircleAlert />{{ error }}<button @click="error = ''"><X /></button>
         </div>
         <ActiveAgents v-if="wry && page === 3" />
-        <SshPanel v-if="wry && page === 6" />
         <Dashboard v-if="wry && page === 0" :catalog="catalog" :routes="bridge.routes" :client="client" :client-id="bridge.routes?.client||native.clientProfile"
           :ready="bridge.ready" :now="now" :threshold="threshold" @navigate="go" @accounts="key=>{go(2);quotaPanel?.showFilter(key)}" />
         <section v-if="wry && page === 3" class="card bridge-panel">

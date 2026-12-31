@@ -74,6 +74,23 @@ class CentralQuota(RemoteQuota):
         self.bridge.server(home.name)
         return super().can_receive(home,tid)
 
+# Start a private App Server on demand. No remote daemon or saved login
+# is required. Only send credentials after the official initialization RPC.
+MANAGED_COMMAND = r"""set -eu
+umask 077
+cd /
+export CODEX_HOME="$HOME/.codex"
+test ! -L "$CODEX_HOME"
+unset OPENAI_API_KEY CODEX_API_KEY CODEX_ACCESS_TOKEN CODEX_CLI_PATH
+cli="$HOME/.local/bin/codex"
+if ! test -x "$cli"; then cli=$(command -v codex || true); fi
+if ! test -x "$cli"; then exit 127; fi
+mkdir -p "$CODEX_HOME"
+exec "$cli" -c 'cli_auth_credentials_store="ephemeral"' app-server --stdio"""
+
+class MissingRemoteCodex(OSError):
+    pass
+
 class CentralDesktop(RemoteDesktop):
     client_auth_mode = "chatgptAuthTokens"
     failover_type = CentralQuota
@@ -94,6 +111,8 @@ class CentralDesktop(RemoteDesktop):
                    'test ! -L "$CODEX_HOME"; mkdir -p "$CODEX_HOME"; test ! -e "$CODEX_HOME/auth.json"; '
                    'unset OPENAI_API_KEY CODEX_API_KEY CODEX_ACCESS_TOKEN CODEX_CLI_PATH; '
                    'exec "$HOME/.local/bin/codex" -c \'cli_auth_credentials_store="ephemeral"\' app-server --stdio')
+        if self.shared_history:
+            command = MANAGED_COMMAND
         proc = subprocess.Popen(SSH+[command],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL,text=True)
         try:
@@ -113,6 +132,10 @@ class CentralDesktop(RemoteDesktop):
                 if key == self.primary:
                     self.handshake = hello
         except Exception:
+            if self.shared_history:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    if proc.wait(timeout=.2) == 127:
+                        raise MissingRemoteCodex() from None
             proc.kill()
             proc.wait()
             raise
@@ -160,3 +183,169 @@ class CentralDesktop(RemoteDesktop):
     def incoming(self,key,msg):
         if not self.refresh_request(key,msg):
             super().incoming(key,msg)
+
+def remote_projects(tid=None):
+    """Desktop owns remote labels and root paths, even for projectless daemons."""
+    home = Path(os.environ.get("CODEX_HOME") or Path.home()/".codex")
+    state = home/".codex-global-state.sqlite"
+    pin = DATA/"vibegateway-native/ssh"/HOST/"central/managed-target"
+    try:
+        target = pin.read_text().strip()
+        if not target or not state.is_file():
+            return [], None
+        with contextlib.closing(sqlite3.connect(state.as_uri()+"?mode=ro",uri=True,timeout=.5)) as db:
+            def setting(key, default):
+                row = db.execute("SELECT value FROM settings WHERE scope='global' AND key=?",(key,)).fetchone()
+                return json.loads(row[0]) if row else default
+            hosts = {h["hostId"] for h in setting("codex-managed-remote-connections",[])
+                     if (h.get("alias")==HOST or h.get("hostname") in (target,HOST))
+                     and h.get("sshPort") in (None,22,"22")}
+            remote = setting("remote-projects",[])
+            assignment = setting("thread-project-assignments",{}).get(tid,{}) if tid else {}
+        catalog = json.loads((DATA/"vibegateway-native/library.json").read_text())
+        names = {name.casefold():p["name"] for p in catalog.get("projects",[])
+                 for name in [p["name"],*p.get("aliases",[])]}
+        projects = []
+        for p in remote:
+            path = p.get("remotePath")
+            if p.get("hostId") not in hosts or not path or not os.path.isabs(path):
+                continue
+            label = (p.get("label") or "").strip() or Path(path).name
+            if label:
+                projects.append(dict(id=p["id"], name=names.get(label.casefold(),label), path=os.path.normpath(path)))
+        return projects, assignment.get("projectId") if assignment.get("projectKind")=="remote" else None
+    except (OSError,ValueError,TypeError,KeyError,sqlite3.Error):
+        return [], None
+
+class SharedCatalog:
+    """The official remote server owns all listing, paging and project IDs."""
+    def __init__(self, profiles, primary):
+        self.homes = {key:home for key,_,home in profiles}
+        self.chats, self.by_id, self.owners, self.canonical = {}, {}, {}, {}
+        self.routing_metadata = {}
+
+class SharedQuota(RemoteQuota):
+    def scope(self,tid,row):
+        projects, assigned = remote_projects(tid)
+        info = self.bridge.catalog.routing_metadata.get(tid,{})
+        pid = assigned or row.get("projectId") or info.get("projectId")
+        cwd = row.get("cwd") or info.get("cwd")
+        for project in projects:
+            if pid and project["id"]==pid:
+                return "project:"+project["name"]
+        if cwd:
+            folder = Path(os.path.normpath(cwd))
+            matches = [p for p in projects if folder.is_relative_to(p["path"])]
+            if matches:
+                closest = max(matches,key=lambda p:len(Path(p["path"]).parts))
+                return "project:"+closest["name"]
+        return self.scopes.get(tid,"unassigned") if not cwd else "unassigned"
+
+
+    def can_receive(self, home, tid):
+        return True
+
+    def wait_release(self, source, tid):
+        deadline = time.monotonic()+6
+        while True:
+            loaded = yield source,"thread/loaded/list",{}
+            if loaded and tid not in loaded["data"] and not loaded.get("nextCursor"):
+                return
+            if time.monotonic() >= deadline or tid in self.cancelled:
+                raise ValueError("Histórico em uso")
+            time.sleep(.1)
+
+    @staticmethod
+    def copy_history(source, target, path, tid):
+        return path
+
+class ManagedDesktop(CentralDesktop):
+    shared_history = True
+    catalog_type = SharedCatalog
+    failover_type = SharedQuota
+
+    def incoming(self,key,msg):
+        # Resumes frequently omit cwd. Retain only routing metadata.
+        body = msg.get("result") or msg.get("params") or {}
+        row = body.get("thread") if isinstance(body,dict) else None
+        if isinstance(row,dict) and row.get("id"):
+            info = self.catalog.routing_metadata.setdefault(row["id"],{})
+            info.update({k:row[k] for k in ("projectId","cwd") if k in row})
+        if msg.get("method")=="thread/project/updated" and body.get("threadId"):
+            self.catalog.routing_metadata.setdefault(body["threadId"],{})["projectId"]=body.get("projectId")
+        super().incoming(key,msg)
+
+    def outgoing(self, msg):
+        if msg.get("method") == "initialize":
+            # An expired first login must not hide the remote history.
+            self.initial = msg
+            for key in self.catalog.homes:
+                self.primary = self.client.key = key
+                try:
+                    self.server(key)
+                    break
+                except MissingRemoteCodex:
+                    send(sys.stdout,dict(id=msg["id"],error=dict(code=-32001,
+                        message="Codex ausente no Debian. Instale o CLI oficial em ~/.local/bin ou no PATH e reconecte.")))
+                    return
+                except (OSError, ValueError):
+                    continue
+            else:
+                raise OSError("Nenhuma sessão local disponível para o Debian.")
+        super().outgoing(msg)
+        if msg.get("method") in ("initialize", "initialized"):
+            # One-shot, read-only diagnostic for a Desktop reconnect. Use private
+            # RPC IDs and the same selector as turn/start. Never resume a writer.
+            request = ROOT/"verify-once.json"
+            try:
+                data = json.loads(request.read_text())
+                tid = str(uuid.UUID(data["thread"]))
+                if 0 <= time.time()-data["created"] < 300:
+                    request.unlink()
+                    self.quota.advance(self.verify_route(tid))
+            except (OSError, ValueError, TypeError, KeyError):
+                pass
+
+    def verify_route(self, tid):
+        status = dict(pid=os.getpid(), started=time.time(), empty=0, readable=False)
+        try:
+            params = dict(threadId=tid, includeTurns=False)
+            original = yield self.primary, "thread/read", params
+            row = (original or {}).get("thread") or {}
+            if row.get("id") != tid or not row.get("path"):
+                return
+            scope = self.quota.scope(tid, row)
+            status.update(scope=scope,checked=[])
+            checks = self.quota.candidates(scope)
+            report = None
+            while True:
+                key, method, args = checks.send(report)
+                if not method:
+                    break
+                status["checked"].append(key)
+                report = yield key, method, args
+                if quota_state(report) == "empty":
+                    status["empty"] += 1
+            other = yield key, "thread/read", params
+            checked = (other or {}).get("thread") or {}
+            status.update(readable=checked.get("id")==tid and checked.get("path")==row["path"],
+                          different=key!=self.primary, selected=key)
+        except (StopIteration, OSError, ValueError, KeyError, TypeError):
+            pass
+        finally:
+            with contextlib.suppress(OSError):
+                write_json(ROOT/"verification.json", status)
+
+def managed_serve():
+    if not CENTRAL:
+        raise ValueError("Use perfis locais.")
+    local = central_sources()
+    keys = [k for k in policy()["*"] if k in local]
+    if not keys:
+        raise ValueError("Sincronize os perfis locais do VibeGateway.")
+    os.environ["VIBEGATEWAY_ROUTES"] = str(ROOT)
+    b = ManagedDesktop([(k,k,Path(k)) for k in keys],keys[0])
+    try:
+        b.run()
+    finally:
+        b.close()

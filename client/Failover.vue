@@ -2,7 +2,7 @@
 import VSelect from './VSelect.vue'
 import { t, translatedError } from './i18n'
 
-import {onMounted,ref,watch} from 'vue'
+import {computed,onMounted,ref,watch} from 'vue'
 import {ArrowUpDown,X} from '@lucide/vue'
 import {ordered,type Catalog} from './catalog'
 import PriorityList from './PriorityList.vue'
@@ -13,10 +13,27 @@ const loaded=ref(false)
 const editor=ref<HTMLDialogElement>()
 const rules=ref<Record<string,string[]>>({})
 const draft=ref<string[]>([])
+const remote=ref<{name:string;path:string}[]>([])
+const projects=computed(()=>{
+  const roots=new Map(props.catalog.projects.map(p=>[p.name,[...p.roots]]))
+  for(const p of remote.value){
+    const paths=roots.get(p.name)??[]
+    if(!paths.includes(p.path))paths.push(p.path)
+    roots.set(p.name,paths)
+  }
+  return Array.from(roots,([name,roots])=>({name,roots}))
+})
 function order(key:string) {
   return ordered(props.catalog.accounts,[...(rules.value[key]||[]),...(rules.value['*']||[])])
 }
 watch(()=>[props.catalog.accounts,rules.value],()=>emit('order',order('*').map(a=>a.id)),{immediate:true})
+async function openOrder(){
+  try{
+    const rows=await window.desktop!.invoke('failoverProjects')
+    remote.value=Array.isArray(rows)?rows:[]
+  }catch{remote.value=[]}
+  edit('*')
+}
 function edit(key:string){
   scope.value=key
   draft.value=order(key).map(a=>a.id)
@@ -54,15 +71,15 @@ defineExpose({ready,loaded,saveDefault})
 onMounted(()=>sync())
 </script>
 <template>
-  <button class="outline" :disabled="!ready || !catalog.accounts.length" @click="edit('*')"><ArrowUpDown/>{{ t('Ordenar perfis') }}</button>
+  <button class="outline" :disabled="!ready || !catalog.accounts.length" @click="openOrder"><ArrowUpDown/>{{ t('Ordenar perfis') }}</button>
   <small v-if="status && !editor?.open" role="status">{{status}}</small>
   <dialog ref="editor" class="card settings quota-transfer" aria-labelledby="rule-title">
     <div class="between"><h2 id="rule-title">{{scope==='*'?t('Ordem padrão'):scope==='unassigned'?t('Sem projeto'):scope.slice(8)}}</h2><button class="icon" :aria-label="t('Fechar')" @click="editor?.close()"><X/></button></div>
     <label>{{ t('Aplicar ordem a') }} <VSelect :aria-label="t('Aplicar ordem a')" :model-value="scope" @change="edit(($event.target as HTMLSelectElement).value)">
       <option value="*">{{ t('Todos os projetos · padrão') }}</option><option value="unassigned">{{ t('Sem projeto') }}</option>
-      <option v-for="p in catalog.projects" :key="p.id" :value="'project:'+p.name">{{p.name}}{{rules['project:'+p.name]?' '+t('· personalizada'):''}}</option>
+      <option v-for="p in projects" :key="p.name" :value="'project:'+p.name">{{p.name}}{{rules['project:'+p.name]?' '+t('· personalizada'):''}}</option>
     </VSelect></label>
-    <p v-if="scope.startsWith('project:')">{{catalog.projects.find(p=>'project:'+p.name===scope)?.roots.join(' · ')}}</p>
+    <p v-if="scope.startsWith('project:')">{{projects.find(p=>'project:'+p.name===scope)?.roots.join(' · ')}}</p>
     <p>{{ t('Todos os perfis participam. A cada envio, o primeiro com saldo assume a conversa, mesmo que o atual ainda tenha cota. A troca pode copiar o histórico entre contas.') }}</p>
     <PriorityList v-model="draft" :accounts="catalog.accounts"/>
     <div class="between"><button class="outline" :disabled="!ready" @click="sync(true,true)">{{scope==='*'?t('Restaurar ordem original'):t('Usar ordem padrão')}}</button>

@@ -26,8 +26,15 @@ def quota_state(report):
 def quota_error(error):
     error = error or {}
     data = error.get("data") or {}
-    return (error.get("codexErrorInfo") == "usageLimitExceeded"
-            or isinstance(data, dict) and data.get("codexErrorInfo") == "usageLimitExceeded")
+    for item in (error, data):
+        if not isinstance(item, dict):
+            continue
+        if (item.get("codexErrorInfo") == "usageLimitExceeded"
+            or item.get("rateLimitReachedType") == "workspace_member_credits_depleted"
+            or item.get("rate_limit_reached_type") == "workspace_member_credits_depleted"
+            or item.get("message") == "Your workspace is out of credits. Ask your workspace owner to refill in order to continue."):
+            return True
+    return False
 
 
 def routing_rules():
@@ -536,6 +543,9 @@ class Failover:
     def unavailable(self, source, msg):
         self.fail(msg, "Nenhum perfil disponível com saldo e histórico compatível.")
 
+    def wait_release(self, source, tid):
+        yield from ()
+
     def route(self, source, msg, forced=False):
         tid = msg["params"]["threadId"]
         bridge = self.bridge
@@ -586,6 +596,7 @@ class Failover:
                 self.departed[source,tid] = True
                 if tid in self.cancelled:
                     raise ValueError("Permissão alterada")
+                yield from self.wait_release(source, tid)
                 target = self.copy_history(homes[source], homes[key], row["path"], tid)
                 options = self.options.get(tid, {})
                 resumed = yield key, "thread/resume", dict(options, threadId=tid, path=str(target), excludeTurns=True)

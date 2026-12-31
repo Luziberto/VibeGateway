@@ -2,6 +2,13 @@
 
 Each edition has its own version number. The Native 0.43.0 through 0.46.0 notes describe milestones included in the 0.47.0 source snapshot. Build artifacts in `release/` stay out of Git.
 
+## Native 0.48.0
+
+- Manage Debian SSH chats in the main Codex window. The separate SSH servers page has been removed. Saved links to it now open Integrations.
+- SSH uses the same default and per-project profile priorities as Accounts and quotas. The Bridge preserves the original remote chat history and handles exhausted workspace credits.
+- On a trusted, configured Debian connection, the Gateway installs or updates the official Codex CLI without sudo. It verifies package integrity and tests the App Server before switching versions. Authentication uses temporary tokens from local profiles.
+- See [SSH setup and upgrade notes](native/README.md#ssh-servers-on-linux) for prerequisites and first-connection behavior.
+
 ## Native 0.47.1
 
 - Fixed profile switching after Codex reverts a turn. The Gateway reconstructs the retained history and adds the replacement turns without restoring discarded messages.

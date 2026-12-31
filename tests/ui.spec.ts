@@ -133,6 +133,7 @@ test('ordem por projeto inclui todos os perfis', async ({ page }) => {
           accounts: [{id: 'a', name: 'Ana'}, {id:'b', name:'Bia'}],
           projects: [{id:0, name:'Loja', roots:['/loja'], accounts:['a']}], chats:[]
         }
+        if (action === 'failoverProjects') return [{name:'Loja',path:'/srv/loja'},{name:'Remoto',path:'/srv/ssh'}]
         if (action === 'failover') {
           if (data.rules) rules = data.rules
           return rules
@@ -145,6 +146,10 @@ test('ordem por projeto inclui todos os perfis', async ({ page }) => {
   await page.locator('nav').getByText('Contas e cotas').click()
   const form = page.locator('.quota-transfer')
   await page.getByRole('button',{name:'Ordenar perfis'}).click()
+  await page.getByLabel('Aplicar ordem a').selectOption('project:Loja')
+  await expect(form).toContainText('/loja · /srv/loja')
+  await page.getByLabel('Aplicar ordem a').selectOption('project:Remoto')
+  await expect(form).toContainText('/srv/ssh')
   await page.getByLabel('Aplicar ordem a').selectOption('project:Loja')
   await expect(form.locator('tbody tr')).toHaveCount(2)
   await expect(form.locator('input[type=checkbox]')).toHaveCount(0)
@@ -214,58 +219,22 @@ test('projeto distingue preferência e envio confirmado', async ({page})=>{
   await expect(page.getByRole('button',{name:'Trocar cliente'})).toBeDisabled()
 })
 
-test('ordena todos os perfis do debian-local', async ({page})=>{
+test('restaura a antiga página SSH em Integrações sem abrir outra sessão', async ({page})=>{
   await page.addInitScript(()=>{
-    let rules={'*':['.codex']}
-    let scanned=false
-    const accounts=['.codex','.codex-alt','.codex-pdf211'].map(id=>({id,name:id,connected:true,limits:[]}))
-    window.desktop={platform:'wry', async invoke(action,data:any={}) {
-      if(action==='state')return {threshold:80,connected:false}
+    window.desktop={platform:'wry',async invoke(action){
+      if(action==='state')return {threshold:80,connected:false,view:{page:6}}
       if(action==='library')return {accounts:[],projects:[]}
       if(action==='profileQuotas')return {rows:[]}
-      if(action!=='ssh')return {}
-      if(data.op==='scan')scanned=true
-      if(data.op==='save')rules={'*':data.order}
-      if(data.op==='check')return {busy:true}
-      if(data.op==='poll')return {source:rules['*'][0],destination:rules['*'][1]}
-      return {accounts:scanned?accounts:[],connected:false,rules}
+      if(action==='ssh'||action==='sshDesktop') (window as any).sshRequested=true
+      return {}
     }}
   })
   await page.goto(process.env.VG_TEST_URL || 'http://127.0.0.1:4173')
-  await page.getByText('Servidores SSH',{exact:true}).first().click()
-  await page.getByRole('button',{name:'Atualizar cotas'}).click()
-  await page.getByLabel('Posição de Conta 2').selectOption('1')
-  await page.getByLabel('Posição de Conta 3').selectOption('2')
-  await expect(page.getByText('Testar ordem')).toBeDisabled()
-  await page.getByText('Salvar ordem').click()
-  await page.getByText('Testar ordem').click()
-  await expect(page.getByText(/Troca automática confirmada/)).toContainText('Conta 2 → Conta 3')
-})
-
-test('separa as contas centrais dos perfis do Debian',async({page})=>{
-  await page.addInitScript(()=>{
-    let saved=false
-    window.desktop={platform:'wry',async invoke(action,data:any={}){
-      if(action==='state')return {threshold:80,connected:false}
-      if(action==='library')return {accounts:[],projects:[]}
-      if(action==='profileQuotas')return {rows:[]}
-      if(action==='sshDesktop' && data.central && saved) (window as any).centralOpened=true
-      if(action!=='ssh')return {}
-      if(data.op==='save' && data.central && data.order.join(',')==='central1')saved=true
-      const id=data.central?'central1':'.codex'
-      return {accounts:[{id,name:id,connected:true,limits:[]}],connected:false,rules:{'*':data.central&&!saved?[]:[id]}}
-    }}
-  })
-  await page.goto(process.env.VG_TEST_URL || 'http://127.0.0.1:4173')
-  await page.getByText('Servidores SSH',{exact:true}).first().click()
-  await expect(page.getByLabel('Posição de Conta')).toHaveValue('1')
-  await page.getByRole('button',{name:'Contas do VibeGateway'}).click()
-  await expect(page.getByLabel('Posição de Conta')).toHaveCount(0)
-  await expect(page.getByLabel('Posição de central1')).toHaveValue('1')
-  await page.getByLabel('Pasta do projeto no Debian').fill('/srv/loja')
-  await page.getByText('Salvar ordem').click()
-  await page.getByText('Abrir Desktop via SSH').click()
-  await expect.poll(()=>page.evaluate(()=>(window as any).centralOpened)).toBe(true)
+  await expect(page.getByRole('heading',{name:'Integrações',exact:true})).toBeVisible()
+  await expect(page.getByText('Servidores SSH',{exact:true})).toHaveCount(0)
+  await expect(page.getByText('Abrir Desktop via SSH')).toHaveCount(0)
+  await expect(page.getByRole('navigation').getByRole('button',{name:'Contas e cotas'})).toBeVisible()
+  expect(await page.evaluate(()=>(window as any).sshRequested)).toBeUndefined()
 })
 
 test('mantém a indicação de duplicados na lista ordenada',async({page})=>{

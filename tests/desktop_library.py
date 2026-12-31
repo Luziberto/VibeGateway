@@ -294,6 +294,8 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual(state(dict(rateLimits=dict(primary=dict(usedPercent=98)))), "available")
         self.assertFalse(module["quota_error"](dict(message="429", codexErrorInfo="rateLimitExceeded")))
         self.assertTrue(module["quota_error"](dict(data=dict(codexErrorInfo="usageLimitExceeded"))))
+        self.assertTrue(module["quota_error"](dict(data=dict(rateLimitReachedType="workspace_member_credits_depleted"))))
+        self.assertFalse(module["quota_error"](dict(message="workspace unavailable")))
 
     def set_preferences(self, key, **values):
         home = self.cat.homes[key]
@@ -491,7 +493,7 @@ class DesktopTest(unittest.TestCase):
             return q.observe(key,dict(method=method,params=dict(threadId="achat",**kw)))
         q.forward("a",dict(id=1,method="turn/start",params=dict(threadId="achat")))
         q.observe("a",dict(id=1,result=dict(turn=dict(id="t1"))))
-        err=dict(codexErrorInfo="usageLimitExceeded")
+        err=dict(message="Your workspace is out of credits. Ask your workspace owner to refill in order to continue.")
         self.assertFalse(event("a","item/agentMessage/delta",turnId="t1",itemId="old",delta="um "))
         self.assertTrue(event("a","error",turnId="t1",error=err,willRetry=False))
         self.assertTrue(event("a","turn/completed",turn=dict(id="t1",status="failed",error=err)))
