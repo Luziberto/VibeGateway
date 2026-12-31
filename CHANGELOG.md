@@ -2,6 +2,13 @@
 
 Each edition has its own version number. The Native 0.43.0 through 0.46.0 notes describe milestones included in the 0.47.0 source snapshot. Build artifacts in `release/` stay out of Git.
 
+## Native 0.48.3
+
+- Mix ordered preferred accounts with automatic routing. Automatic accounts with the most weekly quota remaining go first. Ties favor the least recently used account in the running Bridge.
+- Existing orders stay preferred. To start balancing, choose **Accounts and quotas → Reorder profiles → Set all to automatic**, save, then mark any preferred accounts. See [profile priority](native/README.md#profile-priority).
+- Desktop and managed SSH can resume quota-interrupted turns from saved history. Managed SSH verifies the resolved tunnel destination.
+- Optional quota warm-up now covers the five-hour and weekly windows. Orca workers use each account’s model and effort settings.
+
 ## Native 0.48.2
 
 - Resume local Orca terminal tasks after all profiles run out of quota, even if the terminal exits. On Linux with systemd, pending tasks can resume in the background at the next user login.
@@ -79,6 +86,11 @@ Each edition has its own version number. The Native 0.43.0 through 0.46.0 notes 
 - Linux dashboard with a system tray service, a separate window, and quota monitoring.
 - Profile registration, per-project priorities, and Codex Desktop integration through the Bridge.
 - SSH servers, active agents, and recovery for Orca tasks waiting for quota.
+
+## CLI 0.3.1
+
+- Update the bundled Orca adapter to honor preferred profiles and balance automatic profiles by weekly quota in local terminals.
+- Orca workers use the model and effort configured for each account. Legacy project overrides are ignored. [Update the adapter](cli/README.md#orca) after installing the package.
 
 ## CLI 0.3.0
 
