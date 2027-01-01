@@ -2,6 +2,11 @@
 
 Each edition has its own version number. The Native 0.43.0 through 0.46.0 notes describe milestones included in the 0.47.0 source snapshot. Build artifacts in `release/` stay out of Git.
 
+## Native 0.48.4
+
+- When a destination has incompatible conversation history, the Bridge leaves both copies intact and tries the next eligible profile. This also applies to transfers between separate SSH profile histories.
+- If no profile matches, the Bridge attempts to reopen the original conversation. An unconfirmed resume stops the transfer to avoid duplicate submissions.
+
 ## Native 0.48.3
 
 - Mix ordered preferred accounts with automatic routing. Automatic accounts with the most weekly quota remaining go first. Ties favor the least recently used account in the running Bridge.
@@ -86,6 +91,10 @@ Each edition has its own version number. The Native 0.43.0 through 0.46.0 notes 
 - Linux dashboard with a system tray service, a separate window, and quota monitoring.
 - Profile registration, per-project priorities, and Codex Desktop integration through the Bridge.
 - SSH servers, active agents, and recovery for Orca tasks waiting for quota.
+
+## CLI 0.3.2
+
+- The bundled Orca adapter skips profiles with incompatible history during account switching and preserves both copies. [Update the adapter](cli/README.md#orca) to enable the fix.
 
 ## CLI 0.3.1
 

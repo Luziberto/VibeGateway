@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "native/src"))
 import library as lib
 
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 ORCA = lib.INDEX.parent / "orca"
 ADAPTER = ORCA / "vibegateway-orca"
 SOURCE = ROOT / "native/target/release/vibegateway-orca"

@@ -2,7 +2,7 @@
 
 [package]
 name = "vibegateway-native"
-version = "0.48.3"
+version = "0.48.4"
 edition = "2021"
 license = "MIT"
 rust-version = "1.92"
