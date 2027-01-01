@@ -589,6 +589,98 @@ class DesktopTest(unittest.TestCase):
         self.assertFalse(q.paused or q.delays)
         self.assertNotIn("do not send",streams["a"].getvalue()+streams["b"].getvalue())
 
+    def route_with_conflict(self, destination):
+        tid = str(uuid.uuid4())
+        base, src, expected = self.replacement(tid)
+        homes = self.cat.homes
+        conflict = homes["b"]/"sessions"/base.name
+        conflict.write_bytes(base.read_bytes())
+        with contextlib.closing(sqlite3.connect(homes["b"]/"state_5.sqlite")) as db:
+            db.execute("insert into threads(id,rollout_path,archived) values(?,?,0)", (tid,str(conflict)))
+            db.commit()
+        original = {p:p.read_bytes() for p in (base,src,conflict)}
+        if destination == "c":
+            homes["c"] = homes["a"].parent/"c"
+            (homes["c"]/"sessions").mkdir(parents=True)
+            with contextlib.closing(sqlite3.connect(homes["c"]/"state_5.sqlite")) as db:
+                db.execute("create table threads(id,rollout_path,archived)")
+        module["INDEX"].with_name("failover.json").write_text(json.dumps({"*":["b","c","a"]}))
+        bridge = self.bridge
+        bridge.live[tid] = "a"
+        streams = {k:io.StringIO() for k in homes}
+        bridge.server = streams.__getitem__
+        msg = dict(id=54,method="turn/start",params=dict(threadId=tid,input=["original"]))
+        job = bridge.quota.route("a",msg,forced=destination!="a")
+        calls = []
+        result = None
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            while True:
+                try:
+                    key,method,params = job.send(result)
+                except StopIteration:
+                    break
+                calls.append((key,method))
+                if method=="account/rateLimits/read":
+                    result = dict(rateLimits=dict(primary=dict(usedPercent=10)))
+                elif method=="thread/read":
+                    result = dict(thread=dict(id=tid,path=str(src)))
+                elif method=="account/read":
+                    result = dict(userId=key,account=dict(type="chatgpt"))
+                elif method=="thread/unsubscribe":
+                    result = dict(status="unsubscribed")
+                elif method=="thread/resume":
+                    self.assertEqual(key,destination or "a")
+                    result = dict(thread=dict(id=tid,path=params.get("path",str(src))))
+                else:
+                    self.fail(method)
+        self.assertEqual(calls.count(("a","thread/unsubscribe")),1)
+        self.assertIn(("b","account/read"),calls)
+        self.assertEqual([k for k,m in calls if m=="thread/resume"],[destination or "a"])
+        self.assertEqual(bridge.live[tid],destination or "a")
+        for path,content in original.items():
+            self.assertEqual(path.read_bytes(),content)
+        if destination == "c":
+            self.assertEqual((homes["c"]/"sessions"/src.name).read_bytes(),expected)
+        else:
+            self.assertNotIn(("a",tid),bridge.quota.departed)
+        sends = [(k,json.loads(line)["method"]) for k,f in streams.items() for line in f.getvalue().splitlines()]
+        self.assertEqual(sends,[(destination,"turn/start")] if destination else [])
+        if destination:
+            self.assertEqual(output.getvalue(),"")
+        else:
+            self.assertIn("histórico compatível",json.loads(output.getvalue())["error"]["message"])
+
+    def test_skip_divergent_history_during_quota_recovery(self):
+        self.route_with_conflict("c")
+
+    def test_restore_source_when_no_history_matches(self):
+        self.route_with_conflict(None)
+
+    def test_resume_source_before_sending_after_conflict(self):
+        self.route_with_conflict("a")
+
+    def test_unconfirmed_resume_never_probes_another_destination(self):
+        tid = str(uuid.uuid4())
+        _, src, _ = self.replacement(tid)
+        q = self.bridge.quota
+        self.bridge.live[tid] = "a"
+        q.candidates = lambda *args,**kwargs: iter_candidates()
+        def iter_candidates():
+            yield "b",None,None
+            self.fail("An ambiguous resume must not trigger another transfer")
+        job = q.route("a",dict(id=1,params=dict(threadId=tid)),forced=True)
+        self.assertEqual(next(job)[:2],("a","thread/read"))
+        self.assertEqual(job.send(dict(thread=dict(id=tid,path=str(src))))[:2],("b","account/read"))
+        self.assertEqual(job.send(dict(userId="b",account=dict(type="chatgpt")))[:2],("a","thread/unsubscribe"))
+        self.assertEqual(job.send(dict(status="unsubscribed"))[:2],("b","thread/resume"))
+        self.assertEqual(job.send(None)[:2],("a","thread/resume"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(StopIteration):
+            job.send(dict(thread=dict(id=tid,path=str(src))))
+        self.assertIn("confirmar a retomada",json.loads(out.getvalue())["error"]["message"])
+        self.assertFalse(q.pending)
+
     def test_return_only_extends_an_unchanged_prefix(self):
         tid=str(uuid.uuid4())
         a,b=[self.cat.homes[k] for k in ("a","b")]

@@ -199,6 +199,10 @@ def history_snapshot(root, path, tid, output, seen, boundary=None):
         raise ValueError("Histórico em uso")
 
 
+class HistoryConflict(FileExistsError):
+    """This destination cannot accept the conversation. No history was written."""
+
+
 def stage_history(home, destination, path, tid):
     """Only append to an existing rollout after verifying its entire visible prefix."""
     if str(uuid.UUID(tid)) != tid:
@@ -236,14 +240,17 @@ def stage_history(home, destination, path, tid):
                 raise
         prior = target.stat()
         with tempfile.TemporaryFile(dir=target.parent) as visible:
-            history_snapshot(dest, target, tid, visible, set())
+            try:
+                history_snapshot(dest, target, tid, visible, set())
+            except (ValueError, FileNotFoundError) as exc:
+                raise HistoryConflict("Histórico de destino incompatível") from exc
             visible.seek(0)
             tmp.seek(0)
             while chunk := visible.read(1024*1024):
                 if tmp.read(len(chunk)) != chunk:
-                    raise FileExistsError("Histórico divergente")
+                    raise HistoryConflict("Histórico divergente")
             if not visible.tell() or visible.tell() == os.fstat(tmp.fileno()).st_size:
-                raise FileExistsError("Histórico já existente")
+                raise HistoryConflict("Histórico já existente")
         # Preserve the destination's own segment header and database offsets.
         with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as updated:
             try:
@@ -251,12 +258,12 @@ def stage_history(home, destination, path, tid):
                     shutil.copyfileobj(old, updated)
                     old.seek(-1, 2)
                     if old.read() != b"\n":
-                        raise ValueError("Histórico incompleto")
+                        raise HistoryConflict("Histórico incompleto")
                 shutil.copyfileobj(tmp, updated)
                 updated.flush()
                 now = target.stat()
                 if not os.path.samestat(now, prior) or now.st_size != prior.st_size or now.st_mtime_ns != prior.st_mtime_ns:
-                    raise FileExistsError("Histórico em uso")
+                    raise HistoryConflict("Histórico em uso")
                 os.replace(updated.name, target)
             finally:
                 Path(updated.name).unlink(missing_ok=True)
@@ -628,6 +635,16 @@ class Failover:
     def wait_release(self, source, tid):
         yield from ()
 
+    def restore_source(self, source, tid, path):
+        self.moving[tid] = source
+        resumed = yield source, "thread/resume", dict(self.options.get(tid, {}), threadId=tid, excludeTurns=True)
+        thread = (resumed or {}).get("thread") or {}
+        if thread.get("id") != tid or thread.get("path") != path:
+            raise ValueError("Retomada da origem recusada")
+        self.departed.pop((source,tid), None)
+        if tid in self.cancelled:
+            raise ValueError("Cancelado")
+
     def route(self, source, msg, forced=False):
         tid = msg["params"]["threadId"]
         bridge = self.bridge
@@ -643,6 +660,9 @@ class Failover:
                 try:
                     key,method,params = checks.send(result)
                 except StopIteration as done:
+                    if released:
+                        released = False
+                        yield from self.restore_source(source, tid, row["path"])
                     if done.value and self.pause and tid not in self.cancelled:
                         yield from self.pause(source, msg)
                         return
@@ -654,6 +674,9 @@ class Failover:
                     continue
                 result = None
                 if key==source:
+                    if released:
+                        released = False
+                        yield from self.restore_source(source, tid, row["path"])
                     self.forward(source,msg)
                     return
                 if not self.can_receive(homes[key],tid):
@@ -676,17 +699,23 @@ class Failover:
                 if tid in self.cancelled:
                     raise ValueError("Cancelado")
                 self.moving[tid] = key
-                stopped = yield source, "thread/unsubscribe", dict(threadId=tid)
-                if not stopped or stopped.get("status") not in ("unsubscribed","notLoaded"):
-                    raise ValueError("Chat em uso")
-                released = True
-                self.departed[source,tid] = True
-                if tid in self.cancelled:
-                    raise ValueError("Permissão alterada")
-                yield from self.wait_release(source, tid)
-                if tid in self.cancelled:
-                    raise ValueError("Cancelado")
-                target = self.copy_history(homes[source], homes[key], row["path"], tid)
+                # Keep the source detached across rejected destinations. Only a
+                # confirmed conflict before resume is safe to retry elsewhere.
+                if not released:
+                    stopped = yield source, "thread/unsubscribe", dict(threadId=tid)
+                    if not stopped or stopped.get("status") not in ("unsubscribed","notLoaded"):
+                        raise ValueError("Chat em uso")
+                    released = True
+                    self.departed[source,tid] = True
+                    if tid in self.cancelled:
+                        raise ValueError("Permissão alterada")
+                    yield from self.wait_release(source, tid)
+                    if tid in self.cancelled:
+                        raise ValueError("Cancelado")
+                try:
+                    target = self.copy_history(homes[source], homes[key], row["path"], tid)
+                except HistoryConflict:
+                    continue
                 options = self.options.get(tid, {})
                 resumed = yield key, "thread/resume", dict(options, threadId=tid, path=str(target), excludeTurns=True)
                 new = (resumed or {}).get("thread") or {}

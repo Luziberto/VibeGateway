@@ -46,5 +46,8 @@ def remote_request(data):
             path, = db.execute("select rollout_path from threads where id=?", (tid,)).fetchone()
         if path != data["path"]:
             raise ValueError("Origem divergente")
-        return str(stage_history(src,dst,path,tid))
+        try:
+            return str(stage_history(src,dst,path,tid))
+        except HistoryConflict:
+            return {"historyConflict": True}
     raise ValueError("Consulta inválida")

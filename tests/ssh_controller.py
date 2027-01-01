@@ -28,6 +28,29 @@ with tempfile.TemporaryDirectory() as tmp:
     state = save(dict(order=[".codex-b",".codex"]))
     assert state["rules"]["*"] == [".codex-b",".codex"]
     assert scope["POLICY"].stat().st_mode & 0o777 == 0o600
+    # Exercise the copy response across the SSH serialization boundary offline.
+    import json, sqlite3, uuid
+    from unittest.mock import patch
+    tid = str(uuid.uuid4())
+    homes = [Path(tmp)/name for name in (".codex",".codex-b")]
+    for home in homes:
+        (home/"sessions").mkdir(parents=True)
+        path = home/"sessions"/f"rollout-{tid}.jsonl"
+        path.write_text('{"type":"session_meta","payload":{"id":"'+tid+'"}}\n'+home.name+"\n")
+        db = sqlite3.connect(home/"state_5.sqlite")
+        db.execute("create table threads(id,rollout_path,archived)")
+        db.execute("insert into threads values(?,?,0)",(tid,str(path)))
+        db.commit()
+        db.close()
+    def local_request(op, **params):
+        return json.loads(json.dumps(scope["remote_request"](dict(op=op,**params))))
+    with patch.dict(scope,remote=local_request,remote_profiles=lambda:[(h.name,h.name,h) for h in homes]):
+        try:
+            scope["RemoteQuota"].copy_history(*homes,str(homes[0]/"sessions"/path.name),tid)
+        except scope["HistoryConflict"]:
+            assert path.read_text().endswith(".codex-b\n")
+        else:
+            raise AssertionError("SSH copy should report a destination conflict")
     print("SSH controller OK")
 
     import io, json

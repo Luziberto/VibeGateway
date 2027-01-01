@@ -169,7 +169,10 @@ class RemoteQuota(Failover):
 
     @staticmethod
     def copy_history(source,target,path,tid):
-        return remote("copy",source=source.name,target=target.name,path=path,id=tid)
+        result = remote("copy",source=source.name,target=target.name,path=path,id=tid)
+        if result == {"historyConflict": True}:
+            raise HistoryConflict("Histórico de destino incompatível")
+        return result
 
 class RemoteDesktop(Desktop):
     agent_client = "Codex Desktop · SSH"
